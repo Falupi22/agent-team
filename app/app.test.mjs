@@ -281,7 +281,7 @@ test("http: add-project refuses an empty template and fills the user-style templ
   assert.ok(!fs.readFileSync(path.join(TEST_ROOT, "styled", "CLAUDE.md"), "utf8").includes("<PROJECT_NAME>"));
 });
 
-test("http: custom agents can be added, used as chat targets, and removed; built-ins are protected", async () => {
+test("http: custom agents can be added, used as chat targets, and removed; built-ins are only hidden and can be restored", async () => {
   const call = (method, p, body, h = auth) => req(p, { method, headers: { ...h, "content-type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
   const agent = { id: "researcher", name: "Researcher", description: "Finds sources", instructions: "You research.", preset: "drafts" };
   assert.equal((await call("POST", "/api/agents", agent, {})).status, 401, "needs auth");
@@ -296,7 +296,19 @@ test("http: custom agents can be added, used as chat targets, and removed; built
   assert.equal((await call("POST", "/api/agents", agent)).status, 409, "duplicate");
   const list = JSON.parse((await req("/api/products", { headers: auth })).body);
   assert.ok(list.find((p) => p.name === "demo-app" && "unread" in p));
-  assert.equal((await call("DELETE", "/api/agents/developer")).status, 404, "a built-in cannot be removed");
+  const devFile = path.join(TEST_CLAUDE_HOME, "agents", "developer.md"); fs.mkdirSync(path.dirname(devFile), { recursive: true });
+  const hadDev = fs.existsSync(devFile); if (!hadDev) fs.writeFileSync(devFile, '---\nname: developer\ndescription: "Dev"\n---\nYou code.\n');
+  const devBefore = fs.readFileSync(devFile, "utf8");
+  assert.equal((await call("DELETE", "/api/agents/developer")).status, 200, "a built-in can be removed from the team");
+  assert.equal(fs.readFileSync(devFile, "utf8"), devBefore, "its file is never touched");
+  assert.deepEqual(JSON.parse((await call("GET", "/api/agents")).body).hidden, ["developer"]);
+  assert.ok(!("dev" in JSON.parse((await call("GET", "/api/mentions")).body).aliases), "no @mention for a removed agent");
+  assert.equal((await call("POST", "/api/products/demo-app/chat/developer", { text: "hi" })).status, 409, "a removed agent gets no work");
+  assert.equal((await call("DELETE", "/api/agents/developer")).status, 404, "already removed");
+  assert.equal((await call("POST", "/api/agents/developer/restore")).status, 200);
+  assert.equal((await call("POST", "/api/agents/developer/restore")).status, 404, "not removed any more");
+  assert.deepEqual(JSON.parse((await call("GET", "/api/agents")).body).hidden, []);
+  if (!hadDev) fs.rmSync(devFile);
   const del = await call("DELETE", "/api/agents/researcher");
   assert.equal(del.status, 200); assert.equal(JSON.parse(del.body).deletedFile, true);
   assert.equal((await call("GET", "/api/products/demo-app/chat/researcher")).status, 404, "gone again");
@@ -356,6 +368,15 @@ test("http: skills can be created, attached to an agent, detached and deleted; g
   fs.writeFileSync(path.join(TEST_CLAUDE_HOME, "skills", "mine", "SKILL.md"), "---\nname: mine\n---\nMy own");
   assert.equal((await call("DELETE", "/api/skills/mine")).status, 403, "a skill this app did not create is not deleted");
   assert.ok(fs.existsSync(path.join(TEST_CLAUDE_HOME, "skills", "mine", "SKILL.md")));
+  // skills picked in the "add agent" form are attached when the agent is created
+  assert.equal((await call("POST", "/api/skills", { id: "brief-check", description: "Checks briefs", instructions: "Check the brief." })).status, 201);
+  const add = await call("POST", "/api/agents", { id: "reviewer-two", name: "Reviewer", description: "Reviews briefs", instructions: "You review.", preset: "read-only", skills: ["brief-check"] });
+  assert.equal(add.status, 201); assert.deepEqual(JSON.parse(add.body).skills, ["brief-check"]);
+  assert.deepEqual(JSON.parse((await call("GET", "/api/agents/reviewer-two/skills")).body).attached, ["brief-check"]);
+  const bad = await call("POST", "/api/agents", { id: "reviewer-three", name: "R3", description: "d", instructions: "x", preset: "read-only", skills: ["ghost"] });
+  assert.equal(bad.status, 201, "the agent is still added"); assert.equal(JSON.parse(bad.body).skillsError.code, "unknown_skill");
+  for (const id of ["reviewer-two", "reviewer-three"]) assert.equal((await call("DELETE", "/api/agents/" + id)).status, 200);
+  assert.equal((await call("DELETE", "/api/skills/brief-check")).status, 200);
 });
 
 test("http: setup status, install-defaults and the tutorial flag", async () => {

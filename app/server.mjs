@@ -15,7 +15,7 @@ import { ROOT, DATA, TEMPLATE, CLAUDE_HOME, AGENTS_DIR, SKILLS_DIR } from "./pat
 import { defaultsStatus, installDefaults } from "./installer.mjs";
 import { claudeStatus, makeRunner } from "./setup-check.mjs";
 import { listProjects, addProject } from "./projects.mjs";
-import { loadTeam, addAgent, removeAgent, customAliases, readApiInstructions } from "./team.mjs";
+import { loadTeam, addAgent, removeAgent, restoreAgent, customAliases, readApiInstructions } from "./team.mjs";
 import { validateProvider, keyIsSet, resolveKey, redact } from "./providers.mjs";
 import { createTools } from "./agent-tools.mjs";
 import { runApiAgent, buildApiHistory, buildApiSystem, probeProvider } from "./provider-run.mjs";
@@ -102,8 +102,11 @@ const listProducts = () => listProjects(ROOT);
 let team = loadTeam(ROOT);
 const reloadTeam = () => { team = loadTeam(ROOT); };
 const customIds = () => team.agents.map((a) => a.id);
-const allTargets = () => [...TARGETS, ...customIds()];                 // "lead", built-ins, custom
-const agentIds = () => [...AGENT_TARGETS, ...team.agents.filter((a) => !a.provider).map((a) => a.id)];   // everything that runs with --agent (API-based agents never do)
+const hiddenIds = () => team.hidden || [];                             // built-in agents the user removed from the team
+const allTargets = () => [...TARGETS.filter((t) => !hiddenIds().includes(t)), ...customIds()];   // "lead", built-ins, custom
+const agentFileIds = () => [...AGENT_TARGETS, ...team.agents.filter((a) => !a.provider).map((a) => a.id)];   // every agent with a definition file
+const agentIds = () => agentFileIds().filter((a) => !hiddenIds().includes(a));   // everything that runs with --agent (API-based agents never do)
+const teamAliases = () => Object.fromEntries(Object.entries({ ...MENTION_ALIASES, ...customAliases(team) }).filter(([, id]) => !hiddenIds().includes(id)));
 const productDir = (name) => path.join(ROOT, name);
 const readIf = (f) => { try { return fs.readFileSync(f, "utf8"); } catch { return ""; } };
 function productConfig(name) {
@@ -145,7 +148,7 @@ function startRun(product, agent, text, opts = {}) {
   }
 
   const args = buildArgs({
-    agents: agentIds(),
+    agents: agentIds(), blockedAgents: hiddenIds(),
     target: agent, sessionId, codePath,
     extraAllowed: Array.isArray(cfg.extraAllowedTools) ? cfg.extraAllowedTools.filter((t) => typeof t === "string") : [],
   });
@@ -192,7 +195,9 @@ function startRun(product, agent, text, opts = {}) {
 
 // A message in the team room goes to whoever is @mentioned (the team lead if nobody is).
 function roomSend(product, text, opts = {}) {
-  const { agents, unknown } = parseMentions(text, customAliases(team));
+  const pm = parseMentions(text, customAliases(team));
+  const agents = pm.agents.filter((a) => !hiddenIds().includes(a));          // a removed agent is treated as unknown
+  const unknown = [...pm.unknown, ...pm.agents.filter((a) => hiddenIds().includes(a))];
   const busy = agents.filter((a) => runs.has(`${product}|room:${a}`));
   const go = agents.filter((a) => !busy.includes(a));
   const ue = { kind: "user", text, mentions: agents, ...(opts.fromTelegram ? { via: "telegram" } : {}) };
@@ -334,7 +339,7 @@ const cancelPairing = () => { if (pairing) { pairing.cancelled = true; pairing.t
 const inlineJson = (v) => JSON.stringify(v).replace(/</g, "\\u003c").replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029");
 function renderIndex() {
   const l = lang();
-  const boot = `<script>window.__LANG=${inlineJson(l)};window.__I18N=${inlineJson(clientDict(l))};window.__CUSTOM_AGENTS=${inlineJson(team.agents)};</script>`;
+  const boot = `<script>window.__LANG=${inlineJson(l)};window.__I18N=${inlineJson(clientDict(l))};window.__CUSTOM_AGENTS=${inlineJson(team.agents)};window.__HIDDEN_AGENTS=${inlineJson(hiddenIds())};</script>`;
   return fs.readFileSync(path.join(here, "public", "index.html"), "utf8")
     .replace("<!--BOOT-->", () => boot).replace('lang="__LANG__" dir="__DIR__"', () => `lang="${l}" dir="${DIR[l]}"`).replace("__TITLE__", () => tr(l, "ui.title"));
 }
@@ -425,7 +430,7 @@ export const server = http.createServer(async (req, res) => {
       }
       return send(res, 404, { error: "not found" });
     }
-    if (req.method === "GET" && parts[1] === "mentions") return send(res, 200, { aliases: { ...MENTION_ALIASES, ...customAliases(team) } });
+    if (req.method === "GET" && parts[1] === "mentions") return send(res, 200, { aliases: teamAliases() });
     if (req.method === "POST" && parts[1] === "restart" && parts.length === 2) {
       // Restart only when no agent is running, so nobody's work is cut off.
       if (runs.size > 0) return send(res, 409, { error: "running", running: [...runs.keys()] });
@@ -473,7 +478,7 @@ export const server = http.createServer(async (req, res) => {
         return r.status === 201 ? send(res, 201, { ok: true, skill: r.skill }) : send(res, r.status, { code: r.code, error: r.error });
       }
       if (req.method === "DELETE" && parts.length === 3) {
-        const attachedTo = agentIds().filter((a) => (getAgentSkills(CLAUDE_HOME, a)?.attached || []).includes(parts[2]));
+        const attachedTo = agentFileIds().filter((a) => (getAgentSkills(CLAUDE_HOME, a)?.attached || []).includes(parts[2]));
         if (attachedTo.length) return send(res, 409, { code: "skill_in_use", error: "Attached to: " + attachedTo.join(", ") });
         const r = removeSkill({ claudeHome: CLAUDE_HOME, id: parts[2] });
         return r.status === 200 ? send(res, 200, { ok: true }) : send(res, r.status, { code: r.code, error: r.error });
@@ -489,13 +494,26 @@ export const server = http.createServer(async (req, res) => {
           return r.status === 200 ? send(res, 200, { ok: true, attached: r.attached, changed: r.changed }) : send(res, r.status, { code: r.code, error: r.error });
         }
       }
-      if (req.method === "GET" && parts.length === 2) return send(res, 200, { agents: team.agents.map((a) => (a.provider ? { ...a, keySet: keyIsSet(a.provider) } : a)) });
+      if (req.method === "GET" && parts.length === 2) return send(res, 200, { agents: team.agents.map((a) => (a.provider ? { ...a, keySet: keyIsSet(a.provider) } : a)), hidden: hiddenIds() });
       if (req.method === "POST" && parts.length === 2) {
         let body; try { body = JSON.parse(await readBody(req, 32 * 1024)); } catch { return send(res, 400, { error: "bad json" }); }
+        const skills = body && Array.isArray(body.skills) ? body.skills : [];
         const r = addAgent({ root: ROOT, claudeHome: CLAUDE_HOME, body });
         if (r.status !== 201) return send(res, r.status, { code: r.code, error: r.error });
         reloadTeam();
-        return send(res, 201, { ok: true, agent: r.agent, wroteFile: r.wroteFile });
+        // Skills chosen in the form are attached right away (Claude Code agents only: API agents have no skills).
+        let attached = [], skillsError;
+        if (skills.length && !r.agent.provider) {
+          const s = setAgentSkills({ claudeHome: CLAUDE_HOME, id: r.agent.id, skills });
+          if (s.status === 200) attached = s.attached; else skillsError = { code: s.code, error: s.error };
+        }
+        return send(res, 201, { ok: true, agent: r.agent, wroteFile: r.wroteFile, skills: attached, ...(skillsError ? { skillsError } : {}) });
+      }
+      if (req.method === "POST" && parts.length === 4 && parts[3] === "restore") {
+        const r = restoreAgent({ root: ROOT, id: parts[2] });
+        if (r.status !== 200) return send(res, r.status, { code: r.code, error: r.error });
+        reloadTeam();
+        return send(res, 200, { ok: true });
       }
       if (req.method === "DELETE" && parts.length === 3) {
         if (runs.size && [...runs.keys()].some((k) => k.split("|")[1].replace(/^room:/, "") === parts[2])) return send(res, 409, { code: "running", error: "This agent is working right now" });
@@ -544,6 +562,7 @@ export const server = http.createServer(async (req, res) => {
         return send(res, 200, { entries: lines, running: target === "room" ? agents.length > 0 : runs.has(`${product}|${target}`), runningAgents: agents });
       }
       if (req.method === "POST") {
+        if (hiddenIds().includes(target)) return send(res, 409, { code: "agent_removed", error: "This agent was removed from the team" });
         if (target !== "room" && runs.has(`${product}|${target}`)) return send(res, 409, { error: "already running" });
         let body; try { body = JSON.parse(await readBody(req)); } catch { return send(res, 400, { error: "bad json" }); }
         const text = typeof body.text === "string" ? body.text.trim() : "";

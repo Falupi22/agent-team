@@ -136,13 +136,15 @@ export function parseBoard(md) {
   return { header: rows[0], rows: rows.slice(1) };
 }
 
-export function buildArgs({ target, sessionId, extraAllowed = [], codePath, agents = AGENT_TARGETS }) {
+// blockedAgents: agents removed from the team; the team lead may not hand them work as subagents.
+export function buildArgs({ target, sessionId, extraAllowed = [], codePath, agents = AGENT_TARGETS, blockedAgents = [] }) {
   const allowed = [...DEFAULT_ALLOWED_TOOLS, ...extraAllowed.filter((t) => !ALWAYS_DENIED_TOOLS.includes(t))];
+  const denied = [...ALWAYS_DENIED_TOOLS, ...blockedAgents.filter((a) => /^[a-z][a-z0-9-]{1,39}$/.test(a)).map((a) => `Agent(${a})`)];
   const args = [
     "-p", "--output-format", "stream-json", "--verbose",
     "--permission-mode", "acceptEdits",
     "--allowedTools", allowed.join(","),
-    "--disallowedTools", ALWAYS_DENIED_TOOLS.join(","),
+    "--disallowedTools", denied.join(","),
   ];
   if (codePath) args.push("--add-dir", codePath);
   if (agents.includes(target)) args.push("--agent", target);

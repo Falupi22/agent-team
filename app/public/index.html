@@ -193,6 +193,16 @@
   #skillBox .sk small { display:block; color:var(--muted); font-weight:400; }
   #skillBox .sk .tag { display:inline-block; margin-inline-start:6px; padding:0 6px; border-radius:999px; background:var(--accent-soft); color:var(--accent); font-size:11px; }
   #skillBox .sk.ro { opacity:.85; }
+  #agentForm { max-height:85vh; overflow:auto; }
+  #agSkillsRow { border:0; padding:0; margin:0; display:flex; flex-direction:column; gap:4px; font-size:13px; }
+  #agSkillsRow legend { font-weight:600; padding:0; margin-bottom:4px; }
+  #agentForm #agSkillsRow label.sk { flex-direction:row; font-size:13px; }
+  #agSkillsRow .sk, #agRestore .sk { display:flex; gap:8px; align-items:flex-start; padding:4px; font-weight:400; }
+  #agSkillsRow .sk b { font-weight:600; direction:ltr; unicode-bidi:isolate; }
+  #agSkillsRow .sk small { display:block; color:var(--muted); }
+  #agSkillList { max-height:160px; overflow:auto; }
+  #agRestore { border:1px solid var(--line); border-radius:var(--r-sm); padding:8px; }
+  #agRestore .sk { align-items:center; justify-content:space-between; }
   #skillBox summary { cursor:pointer; font-size:13px; font-weight:600; }
   #skForm { display:flex; flex-direction:column; gap:var(--sp-3); }
   #skForm label { display:flex; flex-direction:column; gap:4px; font-size:13px; font-weight:600; }
@@ -311,6 +321,7 @@
 <dialog id="agentDlg" aria-labelledby="agentTitle">
   <form id="agentForm" method="dialog" novalidate>
     <h3 id="agentTitle" data-i18n="ui.agent.add.title"></h3>
+    <div id="agRestore" hidden><b data-i18n="ui.agent.restore"></b><div id="agRestoreList"></div></div>
     <label><span data-i18n="ui.prov.label"></span>
       <select id="agProv"><option value="claude" data-i18n="ui.prov.claude"></option><option value="openai" data-i18n="ui.prov.openai"></option><option value="gemini" data-i18n="ui.prov.gemini"></option><option value="local" data-i18n="ui.prov.local"></option><option value="custom" data-i18n="ui.prov.custom"></option></select>
     </label>
@@ -349,6 +360,9 @@
         <option value="developer" data-i18n="ui.agent.level.dev"></option>
       </select>
     </label>
+    <fieldset id="agSkillsRow" class="plain"><legend data-i18n="ui.agent.skills"></legend> <small class="note" data-i18n="ui.agent.skills.hint"></small>
+      <div id="agSkillList"></div>
+    </fieldset>
     <div class="banner bad" id="agErr" role="alert" hidden></div>
     <div class="actions">
       <button class="btn primary" id="agSubmit" type="submit" data-i18n="ui.agent.submit"></button>
@@ -445,11 +459,11 @@ function applyStatic() {
 }
 applyStatic();
 const BUILTIN_AGENTS = [["room", "#0ea5e9"], ["lead", "#5b5bf0"], ["developer", "#0e9f6e"], ["test-runner", "#d97706"], ["legal-advisor", "#7c3aed"], ["financial-advisor", "#0891b2"], ["lead-scout", "#db2777"], ["marketing-advisor", "#e11d48"], ["sales-advisor", "#4d7c0f"]];
-let CUSTOM_AGENTS = window.__CUSTOM_AGENTS || [];
+let CUSTOM_AGENTS = window.__CUSTOM_AGENTS || [], HIDDEN_AGENTS = window.__HIDDEN_AGENTS || [];
 const PROV_PRESETS = { openai: { base: "https://api.openai.com/v1", key: "OPENAI_API_KEY", cloud: "OpenAI" }, gemini: { base: "https://generativelanguage.googleapis.com/v1beta/openai", key: "GEMINI_API_KEY", cloud: "Google" }, local: { base: "http://localhost:11434/v1", key: "", cloud: null }, custom: { base: "", key: "", cloud: "custom" } };
 const PROV_LABEL = (p) => L("ui.prov." + p.preset).replace(/ \(.*\)$/, "") + ": " + p.model + (p.access === "edit" ? " ✎" : "");
 const buildAgents = () => [
-  ...BUILTIN_AGENTS.map(([id, hue]) => ({ id, hue, name: L("ui.agent." + id), sub: L("ui.agent." + id + ".sub") })),
+  ...BUILTIN_AGENTS.filter(([id]) => !HIDDEN_AGENTS.includes(id)).map(([id, hue]) => ({ id, hue, builtin: id !== "room" && id !== "lead", name: L("ui.agent." + id), sub: L("ui.agent." + id + ".sub") })),
   ...CUSTOM_AGENTS.map((a) => ({ id: a.id, hue: a.hue, name: a.name, custom: true, provider: a.provider || null, sub: a.provider ? L("ui.agent.custom.api", { desc: a.description || a.id, provider: PROV_LABEL(a.provider) }) : L("ui.agent.custom", { desc: a.description || a.id }) })),
 ];
 let AGENTS = buildAgents();
@@ -535,7 +549,7 @@ function renderAgents() {
     b.onclick = () => { state.target = a.id; renderAgents(); refresh(); markViewed(); };
     box.append(b);
   }
-  const add = el("button", "agent add", L("ui.agent.add")); add.type = "button"; add.onclick = () => { $("agErr").hidden = true; $("agentDlg").showModal(); $("agId").focus(); }; box.append(add);
+  const add = el("button", "agent add", L("ui.agent.add")); add.type = "button"; add.onclick = openAddAgent; box.append(add);
   const cur = AGENTS.find((a) => a.id === state.target) || AGENTS[1];
   const sub = $("agentSub"); sub.textContent = cur.sub;
   if (cur.id !== "room" && cur.id !== "lead" && !cur.provider) {
@@ -543,7 +557,7 @@ function renderAgents() {
     const sk = el("button", "link", L("ui.skills.button", { n: n == null ? "…" : n })); sk.type = "button"; sk.onclick = () => openSkills(cur); sub.append(" ", sk);
     if (n == null && !skillCounts.has(cur.id + "|asked")) { skillCounts.set(cur.id + "|asked", 1); api("/api/agents/" + encodeURIComponent(cur.id) + "/skills").then((g) => skillCounts.set(cur.id, g.attached.length)).catch(() => skillCounts.set(cur.id, 0)).then(renderAgents); }
   }
-  if (cur.custom) { const rm = el("button", "link", L("ui.agent.remove")); rm.type = "button"; rm.onclick = () => removeAgent(cur); sub.append(" ", rm); }
+  if (cur.custom || cur.builtin) { const rm = el("button", "link", L("ui.agent.remove")); rm.type = "button"; rm.onclick = () => removeAgent(cur); sub.append(" ", rm); }
 }
 // The open chat counts as read while the tab is visible. Debounced so a burst of messages makes one request.
 let readTimer = null;
@@ -943,13 +957,34 @@ $("addForm").addEventListener("submit", async (e) => {
 
 /* ---- add / remove an agent, switch language ---- */
 async function refreshAgents() {
-  CUSTOM_AGENTS = (await api("/api/agents")).agents; AGENTS = buildAgents();
+  const r = await api("/api/agents"); CUSTOM_AGENTS = r.agents; HIDDEN_AGENTS = r.hidden || []; AGENTS = buildAgents();
   try { aliases = (await api("/api/mentions")).aliases || {}; } catch {}
   buildMentionBar(); renderAgents(); updateComposer();
 }
+// The "add agent" dialog: your skills to pick from, and the built-in agents you removed, to bring back.
+async function openAddAgent() {
+  $("agErr").hidden = true;
+  const rl = $("agRestoreList"); rl.replaceChildren();
+  for (const id of HIDDEN_AGENTS) {
+    const row = el("div", "sk"); row.append(el("span", null, L("ui.agent." + id)));
+    const b = el("button", "btn", L("ui.agent.restore.btn")); b.type = "button";
+    b.onclick = async () => { b.disabled = true; try { await api("/api/agents/" + encodeURIComponent(id) + "/restore", { method: "POST" }); await refreshAgents(); row.remove(); $("agRestore").hidden = !rl.children.length; } catch (e) { $("agErr").textContent = errText(e); $("agErr").hidden = false; b.disabled = false; } };
+    row.append(b); rl.append(row);
+  }
+  $("agRestore").hidden = !HIDDEN_AGENTS.length;
+  const list = $("agSkillList"); list.replaceChildren(el("p", "note", "…"));
+  $("agentDlg").showModal(); $("agId").focus();
+  try {
+    const own = (await api("/api/skills")).skills.filter((s) => s.source === "user");
+    list.replaceChildren(...(own.length ? own.map((s) => {
+      const row = el("label", "sk"), cb = document.createElement("input"); cb.type = "checkbox"; cb.value = s.id;
+      const txt = el("span"); txt.append(el("b", null, s.id), el("small", null, s.description)); row.append(cb, txt); return row;
+    }) : [el("p", "note", L("ui.agent.skills.none"))]));
+  } catch (e) { list.replaceChildren(el("p", "note", errText(e))); }
+}
 function agProvChanged() {
   const v = $("agProv").value, isApi = v !== "claude", P = PROV_PRESETS[v];
-  $("agApi").hidden = !isApi; $("agLevelRow").hidden = isApi;
+  $("agApi").hidden = !isApi; $("agLevelRow").hidden = isApi; $("agSkillsRow").hidden = isApi;
   $("agInstrHint").textContent = L(isApi ? "ui.prov.instr.hint" : "ui.agent.instr.hint");
   if (!isApi) return;
   $("agBaseRow").hidden = !(v === "local" || v === "custom"); $("agKeyRow").hidden = v === "local";
@@ -974,17 +1009,19 @@ $("agentForm").addEventListener("submit", async (e) => {
   const btn = $("agSubmit"), err = $("agErr"); err.hidden = true; btn.disabled = true;
   const pv = $("agProv").value;
   const body = { id: $("agId").value.trim(), name: $("agName").value.trim(), description: $("agDesc").value.trim(), instructions: $("agInstr").value };
-  if (pv === "claude") body.preset = $("agPreset").value;
+  if (pv === "claude") { body.preset = $("agPreset").value; body.skills = [...$("agSkillList").querySelectorAll("input:checked")].map((c) => c.value); }
   else body.provider = { preset: pv, model: $("agModel").value.trim(), access: $("agAccess").value, ...(pv === "local" || pv === "custom" ? { baseUrl: $("agBase").value.trim() } : {}), keyEnv: pv === "local" ? "" : $("agKeyEnv").value.trim() };
   try {
     const r = await api("/api/agents", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
     $("agentDlg").close(); for (const id of ["agId", "agName", "agDesc", "agInstr", "agModel"]) $(id).value = ""; $("agProv").value = "claude"; agProvChanged();
+    if (r.skills?.length) skillCounts.set(r.agent.id, r.skills.length);
     await refreshAgents(); state.target = r.agent.id; renderAgents(); refresh(); markViewed();
+    if (r.skillsError) alert(L("ui.agent.skills.failed", { error: r.skillsError.error }));
   } catch (ex) { err.textContent = errText(ex); err.hidden = false; $("agId").focus(); }
   finally { btn.disabled = false; }
 });
 async function removeAgent(a) {
-  if (!confirm(L("ui.agent.remove.confirm", { name: a.name }))) return;
+  if (!confirm(L(a.builtin ? "ui.agent.remove.confirm.builtin" : "ui.agent.remove.confirm", { name: a.name }))) return;
   try { await api("/api/agents/" + encodeURIComponent(a.id), { method: "DELETE" }); state.target = "lead"; await refreshAgents(); refresh(); }
   catch (e) { alert(errText(e)); }
 }

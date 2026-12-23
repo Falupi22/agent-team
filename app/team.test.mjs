@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { validateAgent, addAgent, removeAgent, loadTeam, customAliases, agentMarkdown, MARKER, PRESETS } from "./team.mjs";
+import { validateAgent, addAgent, removeAgent, restoreAgent, loadTeam, customAliases, agentMarkdown, MARKER, PRESETS } from "./team.mjs";
 import { parseMentions, buildArgs, isValidChatTarget, isValidTarget } from "./lib.mjs";
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "team-test-"));
@@ -61,8 +61,20 @@ test("removeAgent: deletes only definitions this app created", () => {
   assert.ok(!fs.existsSync(path.join(home, "agents", "researcher.md")));
   assert.equal(removeAgent({ root, claudeHome: home, id: "mine" }).deletedFile, false);
   assert.ok(fs.existsSync(path.join(home, "agents", "mine.md")), "the user's own file stays");
-  assert.equal(removeAgent({ root, claudeHome: home, id: "developer" }).status, 404, "built-ins cannot be removed");
   assert.deepEqual(loadTeam(root).agents, []);
+  // a built-in is only hidden: its file stays, it can be restored, and junk in team.json is ignored
+  fs.writeFileSync(path.join(home, "agents", "developer.md"), "---\nname: developer\n---\nYou code.");
+  const r = removeAgent({ root, claudeHome: home, id: "developer" });
+  assert.equal(r.status, 200); assert.equal(r.deletedFile, false); assert.equal(r.hidden, true);
+  assert.ok(fs.existsSync(path.join(home, "agents", "developer.md")), "a built-in's file is never deleted");
+  assert.deepEqual(loadTeam(root).hidden, ["developer"]);
+  assert.equal(removeAgent({ root, claudeHome: home, id: "developer" }).status, 404, "already removed");
+  assert.equal(restoreAgent({ root, id: "developer" }).status, 200);
+  assert.deepEqual(loadTeam(root).hidden, []);
+  assert.equal(restoreAgent({ root, id: "developer" }).status, 404, "nothing to restore");
+  assert.equal(restoreAgent({ root, id: "researcher" }).status, 404, "only built-ins are restored");
+  fs.writeFileSync(path.join(root, "team.json"), JSON.stringify({ agents: [], hidden: ["developer", "developer", "lead", "room", "../x", 7] }));
+  assert.deepEqual(loadTeam(root).hidden, ["developer"], "only real built-in ids, once each; lead and room cannot be hidden");
 });
 
 test("roster is tolerant of junk and reserved ids; custom agents work with mentions, targets and --agent", () => {
@@ -80,4 +92,7 @@ test("roster is tolerant of junk and reserved ids; custom agents work with menti
   assert.ok(isValidTarget("researcher", ["researcher"]) && !isValidTarget("researcher"));
   assert.ok(buildArgs({ target: "researcher", agents: ["researcher"] }).includes("--agent"));
   assert.ok(!buildArgs({ target: "researcher" }).includes("--agent"), "unknown ids are never passed to --agent");
+  const denied = (a) => a[a.indexOf("--disallowedTools") + 1];
+  assert.ok(denied(buildArgs({ target: "lead", blockedAgents: ["developer", "legal-advisor"] })).endsWith(",Agent(developer),Agent(legal-advisor)"), "removed agents cannot be delegated to");
+  assert.ok(!denied(buildArgs({ target: "lead", blockedAgents: ["x),Bash(*", "Bad"] })).includes("Agent("), "only valid ids become rules");
 });
