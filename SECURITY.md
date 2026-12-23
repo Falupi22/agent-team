@@ -16,12 +16,15 @@ Please do not open a public issue for security problems. Use GitHub's private vu
 - Telegram: acting on a message from anyone other than the configured private chat, pairing a bot with someone who does not know the one-time code, or any API response that contains the bot token.
 - "Add agent": writing outside `<claude home>/agents`, overwriting an existing file, deleting a file this app did not create, or injecting content into the page through an agent's name or description, or editing an agent or skill file outside the marked block, `skills:` list and `tools:` line.
 - Leaking the token, the Telegram bot token or message history.
+- Agent CLIs: getting the app to start a program or arguments other than the ones entered in the form, or getting chat text (including a team lead's or an agent's reply) onto a command line or into a shell.
+- Team lead hand-offs: getting work handed to an agent that is not on the team, or past the round limit.
 
 ## Out of scope
 
 - Anything that requires exposing the port to a network (not supported).
 - Prompt injection that makes an agent misbehave **within** what it is allowed to do (edit files in its project). Review agent changes before you commit; the agents are told never to commit for you.
 - Issues in Claude Code itself: report those to Anthropic.
+- What an agent CLI (Codex CLI, Gemini CLI, Aider, ...) does with its own permissions: the app does not confine those programs, and says so in the form. Report issues in them to their makers.
 
 ## Hardening checklist for users
 

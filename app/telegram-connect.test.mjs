@@ -35,7 +35,7 @@ const DATA = tmp("tgc-data-"), ROOT = tmp("tgc-root-");
 process.env.AGENT_APP_DATA = DATA; process.env.AGENT_TEAM_ROOT = ROOT; process.env.CLAUDE_HOME = tmp("tgc-claude-"); process.env.AGENT_TEAM_LANG = "en";
 const { server } = await import("./server.mjs");
 await new Promise((r) => server.listen(PORT, "127.0.0.1", r));
-test.after(() => { server.close(); tgSrv.close(); process.exit(0); });  // the app's polling loops would keep the process alive
+test.after(() => { server.close(); tgSrv.close(); setTimeout(() => process.exit(0), 500); });  // the app's polling loops would keep the process alive
 const token = fs.readFileSync(path.join(DATA, "token.txt"), "utf8").trim(), auth = { cookie: `at=${token}` };
 const req = (method, p, body, headers = auth) => new Promise((resolve, reject) => {
   const r = http.request({ host: "127.0.0.1", port: PORT, path: p, method, headers: { host: `127.0.0.1:${PORT}`, ...headers, ...(body ? { "content-type": "application/json" } : {}) } }, (res) => { let d = ""; res.on("data", (c) => d += c); res.on("end", () => resolve({ status: res.statusCode, body: d, json: () => JSON.parse(d) })); });

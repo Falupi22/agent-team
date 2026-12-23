@@ -36,7 +36,7 @@ process.env.AGENT_TEMPLATE_DIR = TPL;
 fs.mkdirSync(path.join(CODE, "src")); fs.writeFileSync(path.join(CODE, "src", "a.js"), "const mode = 'old';\n");
 const { server } = await import("./server.mjs");
 await new Promise((r) => server.listen(PORT, "127.0.0.1", r));
-test.after(() => { server.close(); model.close(); process.exit(0); });
+test.after(() => { server.close(); model.close(); setTimeout(() => process.exit(0), 500); });   // let the reporter print the last result first
 const token = fs.readFileSync(path.join(DATA, "token.txt"), "utf8").trim(), auth = { cookie: `at=${token}` };
 const call = (method, p, body) => new Promise((resolve, reject) => {
   const r = http.request({ host: "127.0.0.1", port: PORT, path: p, method, headers: { host: `127.0.0.1:${PORT}`, ...auth, ...(body ? { "content-type": "application/json" } : {}) } }, (res) => { let d = ""; res.on("data", (c) => d += c); res.on("end", () => resolve({ status: res.statusCode, body: d, json: () => JSON.parse(d) })); });

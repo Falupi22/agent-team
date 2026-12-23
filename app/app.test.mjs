@@ -154,6 +154,7 @@ fs.writeFileSync(path.join(TPL, "CONTEXT.md"), "# {{NAME}}: context\n\n- **Creat
 fs.writeFileSync(path.join(TPL, "BOARD.md"), "# {{NAME}}: board\n");
 fs.writeFileSync(path.join(TPL, "DAILY", "_format.md"), "format for <PROJECT_NAME>\n");
 process.env.AGENT_TEAM_ROOT = TEST_ROOT;
+fs.writeFileSync(path.join(TEST_ROOT, "team.json"), JSON.stringify({ agents: [] }));   // an install from before version 2: its team lead runs on Claude Code
 process.env.AGENT_TEMPLATE_DIR = TPL;
 process.env.AGENT_TEAM_LANG = "en"; // first-run default for these tests
 const TEST_CLAUDE_HOME = fs.mkdtempSync(path.join((await import("node:os")).tmpdir(), "claude-home-"));

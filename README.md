@@ -1,11 +1,15 @@
 # Agent Team
 
-A local web app for working with a **team of Claude Code agents**, one project at a time.
-You chat in plain language; a team lead per project hands the work to specialist agents
-(developer, test runner, legal, finance, leads, marketing, sales), keeps a task board and a daily log,
-and reports back.
+A local web app for working with a **team of AI agents**, one project at a time.
+You chat in plain language; a team lead per project hands the work to the agents on your team,
+gets their reports back, keeps a task board and a daily log, and tells you the result.
 
-It runs on your computer, uses your own `claude` login, and needs **no API key** and **no `npm install`**.
+**Bring your own harness.** Every agent, the team lead included, runs on what you choose:
+[Claude Code](https://code.claude.com), any OpenAI-compatible API (OpenAI, Gemini, OpenRouter, or a local model in
+Ollama or LM Studio), or another agent command line such as Codex CLI, Gemini CLI or Aider. Claude Code is optional.
+
+It runs on your computer and needs **no `npm install`**. It starts **empty**: a first-run tutorial sets up the
+team lead, the team (a ready starter team, or your own agents) and your first project.
 
 > **Status: early (0.1).** Built and tested on Windows. macOS/Linux code paths exist but are untested.
 > The UI comes in **English** (default) and **Hebrew** (right-to-left); switch with the language button at the top of the sidebar.
@@ -13,9 +17,11 @@ It runs on your computer, uses your own `claude` login, and needs **no API key**
 
 ## What you get
 
-- **Agents on other models.** An agent can run on OpenAI (GPT), Google Gemini, or a local model (Ollama, LM Studio, llama.cpp), next to the Claude ones in the same team and room. See [Using other models](#using-other-models-gpt-gemini-local).
-- **Your own agents.** Add an agent from the UI (id, description, instructions, permission level) or register one you already have; it joins the team room, `@mentions` and Telegram like the built-in ones.
-- **Default agents with default skills.** Seven ready agents and eight small skills ship in the box (see below).
+- **Any harness, mixed in one team.** Claude Code, API models and other agent CLIs side by side, in the same team room. See [Harnesses](#harnesses-what-an-agent-runs-on).
+- **A team lead on any harness.** It hands out work with short `@id:` briefs; the app runs those agents and sends their reports back to it. On Claude Code it can also use subagents.
+- **An empty start and a setup tutorial.** Choose the lead, add the starter team or your own agents, add a project.
+- **Your own agents.** Add an agent from the UI (id, description, instructions, what it runs on), or remove any agent, the starter ones included; agents on Claude Code can also get skills.
+- **A starter team with default skills.** Seven ready agents and eight small skills ship in the box (see below), added only if you choose them.
 - **One workspace, many projects.** Each project has its own team-lead chat, board (`BOARD.md`), status (`STATUS.md`) and daily log, plus the path to its code.
 - **Chat with any agent directly, or with the whole team in a room** (`@developer`, `@legal-advisor`, ...). Tagged agents answer in parallel.
 - **Unread badges** per chat, browser notification and sound when an agent finishes in a chat you are not looking at.
@@ -27,8 +33,10 @@ It runs on your computer, uses your own `claude` login, and needs **no API key**
 ## Requirements
 
 - [Node.js](https://nodejs.org) **22 or newer** (the message database uses the built-in `node:sqlite`, which Node still marks experimental).
-- [Claude Code](https://code.claude.com) installed and logged in (`claude` works in a terminal).
-- Claude Code is needed for the team lead and the Claude agents; agents on other models only need their provider (a key, or a local server).
+- At least one harness for your agents:
+  - [Claude Code](https://code.claude.com), installed and logged in (`claude` works in a terminal); or
+  - an API: a key for OpenAI, Gemini or another OpenAI-compatible service, or a local server such as Ollama; or
+  - another agent CLI (Codex CLI, Gemini CLI, Aider, ...) installed and set up on its own.
 - Git is recommended: the agents are told to work on branches and never to commit or push for you.
 
 ## Quick start
@@ -37,22 +45,30 @@ It runs on your computer, uses your own `claude` login, and needs **no API key**
 git clone <this repository> agent-team
 cd agent-team
 node scripts/setup.mjs --dry-run   # shows what setup would do; changes nothing
-node scripts/setup.mjs             # creates your workspace and installs the agents
+node scripts/setup.mjs             # creates your workspace (and, if Claude Code is installed, copies the starter agents for it)
 npm start                          # prints a URL with an access token; open it once
 ```
 
-Then click **＋ Add project** (name, and the folder with the project's code), pick the team lead, and write a task.
+The tutorial opens by itself: choose what the team lead runs on, add the starter team or your own agents, add a project, and write a task.
 The same from the command line: `node scripts/new-project.mjs my-app /absolute/path/to/code`.
 
 What `setup` does (it never overwrites or deletes anything):
 
 1. Creates the workspace folder, `~/agent-team-workspace` by default (`--workspace DIR` to change).
 2. Puts a `REGISTRY.md` in it (a shared list of projects and which single-writer agent is busy where).
-3. Copies the agents from [`agents/`](agents) into `~/.claude/agents` and the default skills from [`skills/`](skills) into `~/.claude/skills`. If you already have one with the same name and different content, yours is kept and listed; `--force-agents` replaces it.
+3. Only if Claude Code is installed (its folder exists): copies the agents from [`agents/`](agents) into `~/.claude/agents` and the default skills from [`skills/`](skills) into `~/.claude/skills`, so they are ready if you pick Claude Code for them. If you already have one with the same name and different content, yours is kept and listed; `--force-agents` replaces it. Copying does not put anything on your team: the app starts empty.
 
 ## First-run tutorial
 
-The first time you open the app with no projects, a short tutorial opens by itself. Reopen it any time with the **?** button at the top of the sidebar. It walks through six steps: what the app does, a live check of your setup (Node.js, Claude Code installed, logged in, default agents and skills present, with a button that installs the missing defaults without overwriting anything), adding the first project, talking to the team, optional extras (Telegram, your own agents and skills), and safety, cost and where your data lives. Only yes/no facts are shown about your Claude login; your email and organization are never read by the page.
+A fresh install starts with **no team lead and no agents**. The first time you open it, a short tutorial opens by itself (reopen it any time with the **?** button at the top of the sidebar). Eight steps:
+
+1. What the app does.
+2. A live check of this computer: Node.js (required) and Claude Code (optional, only for agents on Claude Code). Only yes/no facts are shown about a Claude login; your email and organization are never read.
+3. **Choose the team lead**: what it runs on (Claude Code, an API model or an agent CLI), with a **Test** button.
+4. **Build your team**: add the seven-agent starter team on one harness in one click, or add your own agents.
+5. Add the first project. 6. Talk to the team. 7. Optional extras (Telegram, more agents, skills). 8. Safety, cost and where your data lives.
+
+An install that already had projects before this version keeps its team: its lead and agents stay on Claude Code.
 
 ## Layout
 
@@ -65,12 +81,14 @@ agent-team/                 this repository: code only
   scripts/                  setup.mjs, new-project.mjs
 ~/agent-team-workspace/     YOUR data (outside the repository)
   REGISTRY.md
-  team.json                 the agents you added in the UI
+  team.json                 your team: the lead's harness, the agents and what each runs on
   my-app/                   one folder per project: CLAUDE.md, CONTEXT.md, BOARD.md, STATUS.md, DAILY/
   .data/                    access token, messages.db, Telegram settings: private, never commit
 ```
 
-## The agents
+## The starter team
+
+Seven ready agents, added only if you choose them (in the tutorial, or later from **＋ Add agent**). They all run on the harness you pick when you add them; on Claude Code they come with the default skills below. Remove any of them with **Remove from team** under its name (its file is never deleted) and bring it back from **＋ Add agent**.
 
 | Agent | Does | Limits |
 |---|---|---|
@@ -121,9 +139,45 @@ Optional: Anthropic's Legal, Finance, Sales and Marketing plugins add skills the
 They are not included here; install them yourself with `/plugin` in Claude Code **at user scope**
 (project-scope installs are invisible to the agents).
 
-## Using other models (GPT, Gemini, local)
+## Harnesses: what an agent runs on
 
-Claude agents run through Claude Code, as before. In **＋ Add agent**, the **Model** list also offers:
+Every agent has one, chosen in **Runs on** in the agent form (and in the team lead's and starter team's dialogs). The **Test** button checks it: whether Claude Code is installed, whether the API answers (and which models it has), or whether the command runs and answers.
+
+| Harness | How it runs | What the app can enforce | Cost shown |
+|---|---|---|---|
+| **Claude Code** | `claude -p` per message, resuming the chat's session | allow-list and always-denied list (no commit, push, delete, deploy, curl) | Claude Code's estimate at API prices |
+| **API model** | the app's own tool loop over the OpenAI chat API | file tools only, inside `project/` and `code/`; no shell, no delete | tokens |
+| **Agent CLI** | the program once per message, in the code folder | **nothing**: it runs with its own permissions | none (the program's own accounting) |
+
+### The team lead on any harness
+
+The lead gets the current team with every message: each agent's id, what it does and what it runs on. To hand out work it ends its reply with one block per agent, each starting with `@id:` on its own line:
+
+```
+@developer: Add a login page in src/pages/login.tsx. Done means: the page renders and its test passes. Report the files you changed.
+```
+
+The app sends each brief to that agent (up to 6 at once; it appears in that agent's own chat, marked "from the team lead"), waits for all of them, and sends their reports back to the lead as one message ("reports from the team"). The lead then updates the board and answers you. To avoid loops the app passes work on for at most 3 rounds in a row. A lead on Claude Code can also call Claude Code agents as subagents, as before. The lead's instructions are the `CLAUDE.md` in each project's folder.
+
+### Agent CLIs (Codex CLI, Gemini CLI, Aider, ...)
+
+Choose **Another agent CLI**, then a program. The presets are starting points; flags change between versions, so check them against the program's documentation and press **Test**:
+
+| Preset | Command | Arguments |
+|---|---|---|
+| Codex CLI | `codex` | `exec --skip-git-repo-check -` (add `--full-auto` to let it edit files) |
+| Gemini CLI | `gemini` | (none: reads the prompt from stdin) |
+| Aider | `aider` | `--yes-always --no-auto-commits --no-check-update --message-file {prompt_file}` |
+| Other | any program name, or a full path | your own |
+
+- The prompt (the agent's instructions, the team rules, the last messages of the chat and your message) goes to the program's **stdin**, or to a temporary file where an argument says `{prompt_file}`. It never goes on the command line.
+- What the program prints is the reply. It keeps no session here: each message starts it fresh, with the recent chat included.
+- **The program runs with its own permissions.** The app cannot block commit, push or deletes for it, so configure the program carefully (for example Aider's `--no-auto-commits`, or Codex's sandbox settings). It runs in the project's code folder (the team lead runs in the project folder).
+- The command and arguments come only from the form, and are validated: a program name or full path, at most 24 arguments, no quotes or `%`. On Windows, programs installed by npm are `.cmd` scripts, so the command starts through `cmd.exe` with every argument quoted.
+
+### API models (GPT, Gemini, local)
+
+In the **Runs on** list:
 
 | Choice | Server | API key |
 |---|---|---|
@@ -141,10 +195,9 @@ How it works and what to know:
 - **Privacy.** With a cloud model, your messages and the files the agent reads go to that provider. A local model keeps everything on your machine. The form says which one applies.
 - **Cost.** The app shows tokens for these agents but no price estimate.
 - **Local models** are often slow on a CPU (the first message loads the model), may not support tools (the agent then continues as a plain chat and says so), and Ollama's default context window is small; raise it (for example `OLLAMA_CONTEXT_LENGTH=16384`) if an agent forgets its instructions.
-- **The team lead is still Claude.** It can delegate to Claude agents only. Use the other agents directly or tag them in the team room.
-- Not yet: running Gemini CLI / Codex CLI as full coding agents (with their own shell tools), and letting the Claude team lead delegate to non-Claude agents.
+- **Slow local models:** Node's built-in `fetch` stops waiting for an answer that has not started after about 5 minutes, so a model that takes longer than that to start replying (a large prompt on a CPU) fails with `UND_ERR_HEADERS_TIMEOUT`. Use a smaller model, a GPU, or a shorter chat.
 
-Tested with automated tests against a fake OpenAI-compatible server and by hand against a local Ollama (a small model without tool support, and one with tools). Not yet tested against the real OpenAI or Gemini services.
+Tested with automated tests against a fake OpenAI-compatible server and by hand against a local Ollama (a small model without tool support, and one with tools). Not yet tested against the real OpenAI or Gemini services. Agent CLIs are tested against a stand-in program; the real Codex CLI, Gemini CLI and Aider have not been tried yet.
 
 ## Connecting Telegram
 
@@ -168,6 +221,7 @@ Environment variables (all optional):
 | `AGENT_APP_DATA` | `<workspace>/.data` | Token, database, Telegram settings |
 | `AGENT_TEMPLATE_DIR` | `templates/project` | Template for new projects |
 | `CLAUDE_HOME` | `~/.claude` | Where `setup` and "Add agent" write agents and skills; also passed to `claude` as its config folder |
+| `CLAUDE_BIN` | `claude` on the PATH | The Claude Code program, if it is somewhere else |
 | `AGENT_TEAM_LANG` | `en` | Language on first run (`en` or `he`); the sidebar button changes it afterwards |
 
 Per project, an optional `app.json` in the project folder:
@@ -181,23 +235,28 @@ Per project, an optional `app.json` in the project folder:
 ## Security model — read this before using it
 
 - **Local only.** The server listens on `127.0.0.1`, requires an access token (cookie, `SameSite=Strict`), and checks the `Host` and `Origin` headers. Do not expose the port to a network.
+- **Agent CLIs are not confined by the app.** They run with their own permissions in the code folder; the always-denied list does not apply to them. Only the command and arguments you entered are run (no shell features), and the prompt goes on stdin or into a temporary file.
 - **API-based agents** (GPT, Gemini, local) are confined by the app itself: file tools only, limited to `project/` and `code/`, no shell, no delete, secret-looking files hidden. The key is read from an environment variable at request time and redacted from errors.
-- **Agents can edit files** in the project's command-center folder and its code folder. Reads, edits, web search and a short list of safe commands are pre-approved; `git push`, `git commit`, `git reset`, deleting files, `curl`/`wget`, publishing and deploying are **always denied**. Anything else is simply refused (there is no approval prompt in the chat).
+- **Agents on Claude Code can edit files** in the project's command-center folder and its code folder. Reads, edits, web search and a short list of safe commands are pre-approved; `git push`, `git commit`, `git reset`, deleting files, `curl`/`wget`, publishing and deploying are **always denied**. Anything else is simply refused (there is no approval prompt in the chat).
 - **Telegram task intake is a remote control for your agents.** It is off unless you enable it, only your own private chat is obeyed, and old messages are ignored, but anyone who controls your Telegram account could then give your agents tasks. Use two-step verification, or leave it off.
 - Telegram notifications send a short summary of the agent's last reply to Telegram's servers (turn off with `"includeSummary": false` in `.data/telegram.json`).
 - The message database and token are plain files in `.data/`. Keep them out of git and out of cloud-synced folders.
 - Report vulnerabilities as described in [SECURITY.md](SECURITY.md).
 
-## Costs and your Claude account
+## Costs
 
-Every message runs the `claude` CLI under your login, so it counts against **your own** plan limits (or API billing if you have an API key configured in your environment). The "estimated cost" under a reply is Claude Code's API-price estimate, not a charge. Several agents in parallel use your limits faster. You are responsible for using this in line with the terms of your Claude plan.
+- **Claude Code:** every message runs `claude` under your login, so it counts against **your own** plan limits (or API billing if you have an API key configured in your environment). The "estimated cost" under a reply is Claude Code's API-price estimate, not a charge. You are responsible for using this in line with the terms of your Claude plan.
+- **API models:** billed by the provider, per token. The app shows the tokens, not a price.
+- **Agent CLIs:** whatever the program and its provider charge; the app shows no tokens or cost for them.
+- Several agents in parallel, and a lead that hands out work, use limits and money faster.
 
 ## Limitations
 
 - macOS/Linux untested; the Telegram bot has only been tested against a mock server; the UI has two languages (English, Hebrew).
 - A skill attached to an agent is not preloaded when you chat with that agent directly; there it is loaded through the Skill tool, one extra step.
-- Agents run one reply at a time per chat; they cannot talk to each other directly (in the room, you tag who should answer next).
-- Conversation memory is Claude Code's session resume; long chats get expensive, hence the auto-reset.
+- Agents run one reply at a time per chat. Apart from the team lead's `@id:` hand-offs in its own chat, agents do not talk to each other (in the room, you tag who should answer next).
+- Conversation memory: Claude Code resumes its session; API models and agent CLIs get the recent chat with each message. Long chats get expensive, hence the auto-reset.
+- Skills are a Claude Code feature: agents on other harnesses do not get them.
 - No authentication beyond the local token: this is a single-user tool.
 
 ## Tests

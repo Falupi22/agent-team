@@ -8,14 +8,15 @@ import { fileURLToPath } from "node:url";
 import {
   TARGETS, AGENT_TARGETS, isValidProductName, isValidTarget, isValidDate, hostAllowed, originAllowed,
   parseCodePath, parseBoard, buildArgs, mapEvent, buildCarryover, DEFAULT_AUTO_RESET_TOKENS,
-  isValidChatTarget, parseMentions, buildRoomPrompt, MENTION_ALIASES, parseProductConfig,
+  isValidChatTarget, parseMentions, buildRoomPrompt, MENTION_ALIASES, parseProductConfig, buildRoster, parseHandoffs, buildReportMessage, MAX_HANDOFFS, MAX_HANDOFF_ROUNDS,
 } from "./lib.mjs";
 import { openDb } from "./db.mjs";
 import { ROOT, DATA, TEMPLATE, CLAUDE_HOME, AGENTS_DIR, SKILLS_DIR } from "./paths.mjs";
 import { defaultsStatus, installDefaults } from "./installer.mjs";
 import { claudeStatus, makeRunner } from "./setup-check.mjs";
 import { listProjects, addProject } from "./projects.mjs";
-import { loadTeam, addAgent, removeAgent, restoreAgent, customAliases, readApiInstructions } from "./team.mjs";
+import { loadTeam, initTeam, addAgent, removeAgent, restoreAgent, customAliases, readApiInstructions, harnessOf, setLead, addStarterTeam, starterInstructions, validateHarness } from "./team.mjs";
+import { runCli, buildCliPrompt, CLI_PRESETS } from "./cli-run.mjs";
 import { validateProvider, keyIsSet, resolveKey, redact } from "./providers.mjs";
 import { createTools } from "./agent-tools.mjs";
 import { runApiAgent, buildApiHistory, buildApiSystem, probeProvider } from "./provider-run.mjs";
@@ -99,13 +100,28 @@ function appendChat(p, t, entry) {
 // ---- products ----
 const listProducts = () => listProjects(ROOT);
 // ---- the team: built-in agents plus the ones the user added (team.json) ----
+initTeam({ root: ROOT, hasProjects: listProducts().length > 0 });   // a fresh install starts empty, ready to set up
 let team = loadTeam(ROOT);
 const reloadTeam = () => { team = loadTeam(ROOT); };
 const customIds = () => team.agents.map((a) => a.id);
 const hiddenIds = () => team.hidden || [];                             // built-in agents the user removed from the team
 const allTargets = () => [...TARGETS.filter((t) => !hiddenIds().includes(t)), ...customIds()];   // "lead", built-ins, custom
-const agentFileIds = () => [...AGENT_TARGETS, ...team.agents.filter((a) => !a.provider).map((a) => a.id)];   // every agent with a definition file
-const agentIds = () => agentFileIds().filter((a) => !hiddenIds().includes(a));   // everything that runs with --agent (API-based agents never do)
+const agentFileIds = () => [...AGENT_TARGETS, ...team.agents.filter((a) => !a.provider && !a.cli).map((a) => a.id)];   // every agent with a Claude Code definition file
+const agentIds = () => agentFileIds().filter((a) => !hiddenIds().includes(a) && harnessOf(team, a)?.kind === "claude");   // everything that runs with --agent
+// The team lead's view of the team, and what it may not call as a Claude Code subagent.
+const runsOnLabel = (h) => (!h ? "nothing yet" : h.kind === "claude" ? "Claude Code" : h.kind === "api" ? `${h.provider.preset} API (${h.provider.model})` : `the ${h.cli.command} command line`);
+const agentName = (id) => (id === "lead" ? "Team lead" : AGENT_TARGETS.includes(id) ? tr("en", "ui.agent." + id) : team.agents.find((a) => a.id === id)?.name || id);
+const agentDesc = (id) => (AGENT_TARGETS.includes(id) ? tr("en", "ui.agent." + id + ".sub") : team.agents.find((a) => a.id === id)?.description || "");
+const teamMembers = () => allTargets().filter((id) => id !== "lead").map((id) => { const h = harnessOf(team, id); return { id, name: agentName(id), description: agentDesc(id), runsOn: runsOnLabel(h), subagent: h?.kind === "claude" }; });
+const blockedSubagents = () => AGENT_TARGETS.filter((a) => !agentIds().includes(a));
+const leadRoster = () => buildRoster(teamMembers(), { canUseSubagents: team.lead?.kind === "claude" });
+// Instructions for an agent that does not run on Claude Code (Claude Code reads its own agent files).
+function instructionsFor(product, id) {
+  if (id === "lead") return readIf(path.join(productDir(product), "CLAUDE.md")) || `You are the team lead for the project "${product}". Keep BOARD.md, STATUS.md and DAILY/ up to date.`;
+  if (AGENT_TARGETS.includes(id)) return starterInstructions(AGENTS_DIR, id) || agentDesc(id);
+  const a = team.agents.find((x) => x.id === id);
+  return readApiInstructions(ROOT, id) || a?.description || "";
+}
 const teamAliases = () => Object.fromEntries(Object.entries({ ...MENTION_ALIASES, ...customAliases(team) }).filter(([, id]) => !hiddenIds().includes(id)));
 const productDir = (name) => path.join(ROOT, name);
 const readIf = (f) => { try { return fs.readFileSync(f, "utf8"); } catch { return ""; } };
@@ -119,7 +135,7 @@ function productConfig(name) {
 function startRun(product, agent, text, opts = {}) {
   if (restarting) return; // the app is about to restart (only reachable in the few ms after an accepted restart)
   const room = !!opts.room;
-  const apiAgent = team.agents.find((a) => a.id === agent && a.provider);
+  const harness = harnessOf(team, agent);
   const chatTarget = room ? "room" : agent;                 // where its messages are stored and shown
   const key = room ? `${product}|room:${agent}` : `${product}|${agent}`;
   const from = room ? agent : undefined;                    // in the room every reply is tagged with its sender
@@ -128,7 +144,19 @@ function startRun(product, agent, text, opts = {}) {
   const codePathRaw = parseCodePath(readIf(path.join(dir, "CONTEXT.md")));
   const codePath = codePathRaw && fs.existsSync(codePathRaw) ? codePathRaw : null;
   const cfg = productConfig(product);
-  if (apiAgent) return startApiRun({ product, agent, a: apiAgent, text, opts, room, chatTarget, key, from, save, dir, codePath });
+  const via = opts.via || (opts.fromTelegram ? "telegram" : undefined);
+  // when the run ends: the caller's callback, and the team lead's hand-offs (private chat only)
+  const done = (r) => {
+    try { if (opts.onDone) opts.onDone(r); } catch { /* the callback's problem */ }
+    if (agent === "lead" && !room && r && r.ok) dispatchHandoffs(product, r.text || "", opts.depth || 0);
+  };
+  if (!harness) {   // only the team lead can be unset (a fresh install)
+    save({ kind: "error", text: T("srv.leadNotSet") });
+    return done({ ok: false, text: "" });
+  }
+  const leadExtra = agent === "lead" ? leadRoster() : "";
+  if (harness.kind === "api") return startApiRun({ product, agent, a: { name: agentName(agent), provider: harness.provider }, instructions: [instructionsFor(product, agent), leadExtra].filter(Boolean).join("\n\n"), text, opts, via, room, chatTarget, key, from, save, dir, codePath, done });
+  if (harness.kind === "cli") return startCliRun({ product, agent, cli: harness.cli, text, opts, via, room, chatTarget, key, from, save, dir, codePath, done, extra: leadExtra });
 
   let prompt = text, sessionId;
   if (room) {
@@ -148,7 +176,7 @@ function startRun(product, agent, text, opts = {}) {
   }
 
   const args = buildArgs({
-    agents: agentIds(), blockedAgents: hiddenIds(),
+    agents: agentIds(), blockedAgents: blockedSubagents(), appendSystemPrompt: leadExtra,
     target: agent, sessionId, codePath,
     extraAllowed: Array.isArray(cfg.extraAllowedTools) ? cfg.extraAllowedTools.filter((t) => typeof t === "string") : [],
   });
@@ -157,8 +185,8 @@ function startRun(product, agent, text, opts = {}) {
   const child = spawn(CLAUDE_BIN, args, { cwd: dir, env, windowsHide: true, stdio: ["pipe", "pipe", "pipe"] });
   runs.set(key, { child, startedAt: Date.now() });
   if (!room) {
-    const ue = { kind: "user", text, ...(opts.fromTelegram ? { via: "telegram" } : {}) };
-    broadcast(product, chatTarget, ue, appendChat(product, chatTarget, { role: "user", text, ...(ue.via ? { via: ue.via } : {}) }));
+    const ue = { kind: "user", text, ...(via ? { via } : {}) };
+    broadcast(product, chatTarget, ue, appendChat(product, chatTarget, { role: "user", text, ...(via ? { via } : {}) }));
   }
   broadcast(product, chatTarget, { kind: "state", running: true }, undefined, from);
 
@@ -189,8 +217,61 @@ function startRun(product, agent, text, opts = {}) {
     if (!gotResult) save({ kind: "error", text: `Run ended without a result (exit ${code}). ${errBuf.trim()}` });
     broadcast(product, chatTarget, { kind: "state", running: false }, undefined, from);
     notifyTelegram(product, agent, lastResult || { ok: false, text: T("srv.noResult", { code }), denials: [] }, !!opts.fromTelegram);
+    done(lastResult || { ok: false, text: "" });
   });
   child.stdin.end(prompt); // prompt via stdin: user text never touches the command line
+}
+
+// ---- the team lead hands out work: "@id: brief" blocks in its reply go to those agents; their reports go back to it ----
+function dispatchHandoffs(product, text, depth) {
+  const members = allTargets().filter((a) => a !== "lead");
+  const hs = parseHandoffs(text, teamAliases()).filter((h) => members.includes(h.agent));
+  if (!hs.length) return;
+  const note = (t) => { const ev = { kind: "notice", text: t }; broadcast(product, "lead", ev, appendChat(product, "lead", { role: "agent", ev })); };
+  if (depth >= MAX_HANDOFF_ROUNDS) return note(T("srv.handoffLimit", { n: MAX_HANDOFF_ROUNDS }));
+  const go = hs.slice(0, MAX_HANDOFFS), reports = [];
+  let pending = go.length;
+  const back = () => {
+    const msg = buildReportMessage(reports);
+    const send = (tries) => {
+      if (runs.has(`${product}|lead`)) { if (tries < 600) setTimeout(() => send(tries + 1), 3000); return; }   // the lead is busy: wait for it (up to 30 min)
+      startRun(product, "lead", msg, { via: "team", depth: depth + 1 });
+    };
+    send(0);
+  };
+  note(T("srv.handoff", { list: go.map((h) => "@" + h.agent).join(", ") }) + (hs.length > go.length ? " " + T("srv.handoffMore", { n: MAX_HANDOFFS }) : ""));
+  for (const h of go) {
+    if (runs.has(`${product}|${h.agent}`)) { reports.push({ agent: h.agent, ok: false, text: "(busy with another task: not started)" }); if (--pending === 0) back(); continue; }
+    startRun(product, h.agent, h.brief, { via: "lead", onDone: (r) => { reports.push({ agent: h.agent, ok: !!(r && r.ok), text: r && r.text }); if (--pending === 0) back(); } });
+  }
+}
+
+// ---- command-line agents (Codex CLI, Gemini CLI, Aider...): one run of the program per message ----
+function startCliRun({ product, agent, cli, text, opts, via, room, chatTarget, key, from, save, dir, codePath, done, extra }) {
+  const history = room ? [] : buildApiHistory(readChat(product, agent, 60), state.apiReset?.[key] || null, 12000);
+  const userMsg = room ? buildRoomPrompt(readChat(product, "room", 40), agent, product) : text;
+  if (!room) broadcast(product, chatTarget, { kind: "user", text, ...(via ? { via } : {}) }, appendChat(product, chatTarget, { role: "user", text, ...(via ? { via } : {}) }));
+  const prompt = buildCliPrompt({ name: agentName(agent), instructions: instructionsFor(product, agent), project: product, history, user: userMsg, extra });
+  const entry = { startedAt: Date.now(), child: null };
+  runs.set(key, entry);
+  broadcast(product, chatTarget, { kind: "state", running: true }, undefined, from);
+  // the team lead works in the project folder (board, status); the others in the code folder when there is one
+  const cwd = agent === "lead" ? dir : (codePath || dir);
+  let result = null;
+  runCli({ cli, prompt, cwd, timeoutMs: RUN_TIMEOUT_MS, onStart: (c) => { entry.child = c; } }).then((r) => {
+    if (r.text) save({ kind: "text", text: r.text });
+    if (r.notFound) save({ kind: "error", text: T("srv.cliNotFound", { cmd: cli.command }) });
+    else if (entry.stopped) save({ kind: "error", text: T("srv.stopped") });
+    else if (r.timedOut) save({ kind: "error", text: T("srv.cliTimeout") });
+    else if (!r.ok) save({ kind: "error", text: T("srv.cliFailed", { code: r.code, err: r.stderr.slice(-600) }) });
+    result = { kind: "result", ok: r.ok && !entry.stopped, text: r.text, denials: [], tokens: null, cost: null, context: null };
+    save(result);
+  }).catch((e) => save({ kind: "error", text: String(e.message) })).finally(() => {
+    runs.delete(key);
+    broadcast(product, chatTarget, { kind: "state", running: false }, undefined, from);
+    notifyTelegram(product, agent, result || { ok: false, text: "", denials: [] }, !!opts.fromTelegram);
+    done(result || { ok: false, text: "" });
+  });
 }
 
 // A message in the team room goes to whoever is @mentioned (the team lead if nobody is).
@@ -209,21 +290,21 @@ function roomSend(product, text, opts = {}) {
   return { sent: go, busy };
 }
 // ---- API-based agents (GPT, Gemini, local models): a tool loop over the OpenAI chat API, confined by agent-tools.mjs ----
-function startApiRun({ product, agent, a, text, opts, room, chatTarget, key, from, save, dir, codePath }) {
+function startApiRun({ product, agent, a, instructions, text, opts, via, room, chatTarget, key, from, save, dir, codePath, done }) {
   const provider = a.provider, apiKey = resolveKey(provider), writable = provider.access === "edit";
   // earlier turns are read BEFORE this message is stored, so it is not included twice
   const history = room ? [] : buildApiHistory(readChat(product, agent, 80), state.apiReset?.[key] || null, provider.preset === "local" ? 6000 : 24000);   // local servers often have small context windows
   const userMsg = room ? buildRoomPrompt(readChat(product, "room", 40), agent, product) : text;
   if (!room) {
-    const ue = { kind: "user", text, ...(opts.fromTelegram ? { via: "telegram" } : {}) };
-    broadcast(product, chatTarget, ue, appendChat(product, chatTarget, { role: "user", text, ...(ue.via ? { via: ue.via } : {}) }));
+    const ue = { kind: "user", text, ...(via ? { via } : {}) };
+    broadcast(product, chatTarget, ue, appendChat(product, chatTarget, { role: "user", text, ...(via ? { via } : {}) }));
   }
   const controller = new AbortController();
   runs.set(key, { abort: () => controller.abort(), startedAt: Date.now() });
   broadcast(product, chatTarget, { kind: "state", running: true }, undefined, from);
   const timer = setTimeout(() => controller.abort(), RUN_TIMEOUT_MS);
   const tools = createTools({ projectDir: dir, codeDir: codePath, writable });
-  const system = buildApiSystem({ name: a.name, instructions: readApiInstructions(ROOT, agent) || a.description, project: product, mounts: tools.mounts, writable });
+  const system = buildApiSystem({ name: a.name, instructions: instructions || "", project: product, mounts: tools.mounts, writable });
   let result = null, failure = null;
   (async () => {
     if (!keyIsSet(provider)) throw Object.assign(new Error(T("srv.noKey", { env: provider.keyEnv })), { code: "prov_no_key" });
@@ -238,9 +319,10 @@ function startApiRun({ product, agent, a, text, opts, room, chatTarget, key, fro
     clearTimeout(timer); runs.delete(key);
     broadcast(product, chatTarget, { kind: "state", running: false }, undefined, from);
     notifyTelegram(product, agent, result || { ok: false, text: failure || "", denials: [] }, !!opts.fromTelegram);
+    done(result || { ok: false, text: "" });
   });
 }
-const stopRun = (r) => { if (r.child) killTree(r.child); else if (r.abort) r.abort(); };
+const stopRun = (r) => { r.stopped = true; if (r.child) killTree(r.child); else if (r.abort) r.abort(); };
 const roomRunning = (product) => allTargets().filter((a) => runs.has(`${product}|room:${a}`));
 const killRoom = (product) => { let n = 0; for (const a of allTargets()) { const r = runs.get(`${product}|room:${a}`); if (r) { stopRun(r); n++; } } return n; };
 function killTree(child) {
@@ -275,6 +357,7 @@ async function handleTelegramText(text) {
       if (!product) return tgReply(T("tg.noProject"));
       if (!products.includes(product)) return tgReply(T("tg.unknownProject"));
       if (runs.has(`${product}|${target}`)) return tgReply(T("tg.busy", { product, target }));
+      if (target === "lead" && !team.lead) return tgReply(T("srv.leadNotSet"));
       startRun(product, target, cmd.text ?? T("tg.preset." + cmd.preset), { fromTelegram: true });
       return tgReply(T("tg.received", { product, target }));
     }
@@ -339,7 +422,7 @@ const cancelPairing = () => { if (pairing) { pairing.cancelled = true; pairing.t
 const inlineJson = (v) => JSON.stringify(v).replace(/</g, "\\u003c").replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029");
 function renderIndex() {
   const l = lang();
-  const boot = `<script>window.__LANG=${inlineJson(l)};window.__I18N=${inlineJson(clientDict(l))};window.__CUSTOM_AGENTS=${inlineJson(team.agents)};window.__HIDDEN_AGENTS=${inlineJson(hiddenIds())};</script>`;
+  const boot = `<script>window.__LANG=${inlineJson(l)};window.__I18N=${inlineJson(clientDict(l))};window.__CUSTOM_AGENTS=${inlineJson(team.agents)};window.__HIDDEN_AGENTS=${inlineJson(hiddenIds())};window.__LEAD=${inlineJson(team.lead)};window.__BUILTINS=${inlineJson(team.builtins)};</script>`;
   return fs.readFileSync(path.join(here, "public", "index.html"), "utf8")
     .replace("<!--BOOT-->", () => boot).replace('lang="__LANG__" dir="__DIR__"', () => `lang="${l}" dir="${DIR[l]}"`).replace("__TITLE__", () => tr(l, "ui.title"));
 }
@@ -446,6 +529,7 @@ export const server = http.createServer(async (req, res) => {
           apiKeyInEnv: !!(process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN),
           workspace: ROOT, defaults: defaultsStatus({ agentsDir: AGENTS_DIR, skillsDir: SKILLS_DIR, claudeHome: CLAUDE_HOME }),
           projects: listProducts().length, customAgents: team.agents.length, telegram: !!tg.cfg,
+          lead: team.lead ? team.lead.kind : null, teamSize: allTargets().filter((a) => a !== "lead").length,
         });
       }
       if (req.method === "POST" && parts[2] === "install-defaults") {
@@ -485,6 +569,42 @@ export const server = http.createServer(async (req, res) => {
       }
       return send(res, 404, { error: "not found" });
     }
+    // ---- setting up the team: the lead's harness, the starter team, testing a harness ----
+    if (parts[1] === "team") {
+      if (req.method === "PUT" && parts[2] === "lead" && parts.length === 3) {
+        let body; try { body = JSON.parse(await readBody(req, 8 * 1024)); } catch { return send(res, 400, { error: "bad json" }); }
+        if (runs.size && [...runs.keys()].some((k) => k.endsWith("|lead"))) return send(res, 409, { code: "running", error: "The team lead is working right now" });
+        const r = setLead({ root: ROOT, harness: body?.harness });
+        if (r.status !== 200) return send(res, r.status, { code: r.code, error: r.error });
+        reloadTeam();
+        return send(res, 200, { ok: true, lead: r.lead });
+      }
+      if (req.method === "POST" && parts[2] === "starter" && parts.length === 3) {
+        let body; try { body = JSON.parse(await readBody(req, 8 * 1024)); } catch { return send(res, 400, { error: "bad json" }); }
+        const h = validateHarness(body?.harness);
+        if (h.error) return send(res, 400, { code: h.code, error: h.error });
+        let installed = null;   // on Claude Code the starter agents and skills go into the Claude folder (never overwriting yours)
+        if (h.kind === "claude") installed = installDefaults({ agentsDir: AGENTS_DIR, skillsDir: SKILLS_DIR, claudeHome: CLAUDE_HOME });
+        const r = addStarterTeam({ root: ROOT, harness: h, ids: Array.isArray(body?.ids) ? body.ids : undefined });
+        if (r.status !== 200) return send(res, r.status, { code: r.code, error: r.error });
+        reloadTeam();
+        return send(res, 200, { ok: true, added: r.added, installed });
+      }
+      return send(res, 404, { error: "not found" });
+    }
+    if (parts[1] === "harness" && parts[2] === "test" && req.method === "POST" && parts.length === 3) {
+      let body; try { body = JSON.parse(await readBody(req, 8 * 1024)); } catch { return send(res, 400, { error: "bad json" }); }
+      const h = validateHarness(body?.harness);
+      if (h.error) return send(res, 400, { code: h.code, error: h.error });
+      if (h.kind === "claude") { const c = await claudeInfo(true); return send(res, 200, { ok: !!c.found, claude: c }); }
+      if (h.kind === "api") {
+        if (!keyIsSet(h.provider)) return send(res, 400, { code: "prov_no_key", error: h.provider.keyEnv });
+        try { return send(res, 200, { ok: true, ...(await probeProvider({ provider: h.provider, key: resolveKey(h.provider) })) }); }
+        catch (e) { return send(res, 502, { code: e.code || "prov_error", error: redact(e.message, resolveKey(h.provider)) }); }
+      }
+      const r = await runCli({ cli: h.cli, prompt: "This is a connection test. Reply with the single word OK and nothing else.", cwd: ROOT, timeoutMs: 120000 });
+      return send(res, 200, { ok: r.ok, text: r.text.slice(0, 400), code: r.code, notFound: !!r.notFound, timedOut: !!r.timedOut, stderr: r.ok ? "" : r.stderr.slice(-400) });
+    }
     if (parts[1] === "agents") {
       if (parts.length === 4 && parts[3] === "skills" && agentIds().includes(parts[2])) {
         if (req.method === "GET") { const g = getAgentSkills(CLAUDE_HOME, parts[2]); return g ? send(res, 200, g) : send(res, 404, { code: "no_agent_file", error: "No agent file for this agent" }); }
@@ -494,7 +614,7 @@ export const server = http.createServer(async (req, res) => {
           return r.status === 200 ? send(res, 200, { ok: true, attached: r.attached, changed: r.changed }) : send(res, r.status, { code: r.code, error: r.error });
         }
       }
-      if (req.method === "GET" && parts.length === 2) return send(res, 200, { agents: team.agents.map((a) => (a.provider ? { ...a, keySet: keyIsSet(a.provider) } : a)), hidden: hiddenIds() });
+      if (req.method === "GET" && parts.length === 2) return send(res, 200, { agents: team.agents.map((a) => (a.provider ? { ...a, keySet: keyIsSet(a.provider) } : a)), hidden: hiddenIds(), lead: team.lead, builtins: team.builtins });
       if (req.method === "POST" && parts.length === 2) {
         let body; try { body = JSON.parse(await readBody(req, 32 * 1024)); } catch { return send(res, 400, { error: "bad json" }); }
         const skills = body && Array.isArray(body.skills) ? body.skills : [];
@@ -563,6 +683,7 @@ export const server = http.createServer(async (req, res) => {
       }
       if (req.method === "POST") {
         if (hiddenIds().includes(target)) return send(res, 409, { code: "agent_removed", error: "This agent was removed from the team" });
+        if (target === "lead" && !team.lead) return send(res, 409, { code: "lead_not_set", error: "The team lead is not set up yet" });
         if (target !== "room" && runs.has(`${product}|${target}`)) return send(res, 409, { error: "already running" });
         let body; try { body = JSON.parse(await readBody(req)); } catch { return send(res, 400, { error: "bad json" }); }
         const text = typeof body.text === "string" ? body.text.trim() : "";

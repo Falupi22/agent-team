@@ -115,6 +115,8 @@
   html[dir=ltr] .row.r-user .bubble { border-end-start-radius:var(--r); border-end-end-radius:4px; }
   html[dir=ltr] .row.r-agent .bubble { border-end-end-radius:var(--r); border-end-start-radius:4px; }
   .agent.add { border-style:dashed; color:var(--muted); }
+  .agent.unset { border-style:dashed; }
+  #agentForm #agCliCmd, #agentForm #agCliArgs { direction:ltr; text-align:left; font-family:var(--mono, ui-monospace, monospace); }
   .agent.add:hover { color:var(--text); }
   button.link { border:0; background:none; color:var(--accent); text-decoration:underline; padding:0 4px; cursor:pointer; font-size:inherit; }
   .bubble p { margin:0 0 .6em; } .bubble p:last-child, .bubble ul:last-child, .bubble ol:last-child { margin-bottom:0; }
@@ -321,20 +323,21 @@
 <dialog id="agentDlg" aria-labelledby="agentTitle">
   <form id="agentForm" method="dialog" novalidate>
     <h3 id="agentTitle" data-i18n="ui.agent.add.title"></h3>
+    <p class="note" id="agModeHint" hidden></p>
     <div id="agRestore" hidden><b data-i18n="ui.agent.restore"></b><div id="agRestoreList"></div></div>
     <label><span data-i18n="ui.prov.label"></span>
-      <select id="agProv"><option value="claude" data-i18n="ui.prov.claude"></option><option value="openai" data-i18n="ui.prov.openai"></option><option value="gemini" data-i18n="ui.prov.gemini"></option><option value="local" data-i18n="ui.prov.local"></option><option value="custom" data-i18n="ui.prov.custom"></option></select>
+      <select id="agProv"><option value="claude" data-i18n="ui.prov.claude"></option><option value="openai" data-i18n="ui.prov.openai"></option><option value="gemini" data-i18n="ui.prov.gemini"></option><option value="local" data-i18n="ui.prov.local"></option><option value="custom" data-i18n="ui.prov.custom"></option><option value="cli" data-i18n="ui.prov.cli"></option></select>
     </label>
-    <label><span data-i18n="ui.agent.id"></span> <small data-i18n="ui.agent.id.hint"></small>
+    <label id="agIdRow"><span data-i18n="ui.agent.id"></span> <small data-i18n="ui.agent.id.hint"></small>
       <input type="text" id="agId" autocomplete="off" spellcheck="false" maxlength="40" placeholder="researcher" required>
     </label>
-    <label><span data-i18n="ui.agent.name"></span>
+    <label id="agNameRow"><span data-i18n="ui.agent.name"></span>
       <input type="text" id="agName" autocomplete="off" maxlength="40" placeholder="Researcher">
     </label>
-    <label><span data-i18n="ui.agent.desc"></span> <small data-i18n="ui.agent.desc.hint"></small>
+    <label id="agDescRow"><span data-i18n="ui.agent.desc"></span> <small data-i18n="ui.agent.desc.hint"></small>
       <input type="text" id="agDesc" autocomplete="off" maxlength="300">
     </label>
-    <label><span data-i18n="ui.agent.instr"></span> <small id="agInstrHint" data-i18n="ui.agent.instr.hint"></small>
+    <label id="agInstrRow"><span data-i18n="ui.agent.instr"></span> <small id="agInstrHint" data-i18n="ui.agent.instr.hint"></small>
       <textarea id="agInstr" rows="6" maxlength="8000"></textarea>
     </label>
     <div id="agApi" hidden>
@@ -351,8 +354,21 @@
         <select id="agAccess"><option value="read-only" data-i18n="ui.prov.access.read"></option><option value="edit" data-i18n="ui.prov.access.edit"></option></select>
       </label>
       <p class="note" id="agNote"></p><p class="note" id="agSlow" hidden data-i18n="ui.prov.note.slow"></p><p class="note" data-i18n="ui.prov.note.tools"></p>
-      <div class="actions"><button class="btn" id="agTest" type="button" data-i18n="ui.prov.test"></button><span class="note" id="agTestMsg"></span></div>
     </div>
+    <div id="agCli" hidden>
+      <label><span data-i18n="ui.cli.preset"></span>
+        <select id="agCliPreset"><option value="codex">Codex CLI</option><option value="gemini">Gemini CLI</option><option value="aider">Aider</option><option value="custom" data-i18n="ui.cli.custom"></option></select>
+      </label>
+      <label><span data-i18n="ui.cli.command"></span> <small data-i18n="ui.cli.command.hint"></small>
+        <input type="text" id="agCliCmd" autocomplete="off" spellcheck="false" maxlength="260" placeholder="codex">
+      </label>
+      <label><span data-i18n="ui.cli.args"></span> <small data-i18n="ui.cli.args.hint"></small>
+        <input type="text" id="agCliArgs" autocomplete="off" spellcheck="false" maxlength="2000">
+      </label>
+      <p class="note" data-i18n="ui.cli.note"></p>
+      <div class="banner warn" data-i18n="ui.cli.warn"></div>
+    </div>
+    <div class="actions"><button class="btn" id="agTest" type="button" data-i18n="ui.prov.test"></button><span class="note" id="agTestMsg"></span></div>
     <label id="agLevelRow"><span data-i18n="ui.agent.level"></span>
       <select id="agPreset">
         <option value="read-only" data-i18n="ui.agent.level.read"></option>
@@ -459,13 +475,22 @@ function applyStatic() {
 }
 applyStatic();
 const BUILTIN_AGENTS = [["room", "#0ea5e9"], ["lead", "#5b5bf0"], ["developer", "#0e9f6e"], ["test-runner", "#d97706"], ["legal-advisor", "#7c3aed"], ["financial-advisor", "#0891b2"], ["lead-scout", "#db2777"], ["marketing-advisor", "#e11d48"], ["sales-advisor", "#4d7c0f"]];
-let CUSTOM_AGENTS = window.__CUSTOM_AGENTS || [], HIDDEN_AGENTS = window.__HIDDEN_AGENTS || [];
+let CUSTOM_AGENTS = window.__CUSTOM_AGENTS || [], HIDDEN_AGENTS = window.__HIDDEN_AGENTS || [], LEAD = window.__LEAD || null, BUILTINS = window.__BUILTINS || {};
+const CLI_PRESETS_UI = { codex: { command: "codex", args: "exec --skip-git-repo-check -" }, gemini: { command: "gemini", args: "" }, aider: { command: "aider", args: "--yes-always --no-auto-commits --no-check-update --message-file {prompt_file}" }, custom: { command: "", args: "" } };
+const cliName = (c) => String(c.command).split(/[\\/]/).pop().replace(/\.(exe|cmd|bat)$/i, "");
+const harnessLabel = (h) => (!h ? "" : h.kind === "claude" ? L("ui.runs.claude") : h.kind === "api" ? PROV_LABEL(h.provider) : L("ui.runs.cli", { cmd: cliName(h.cli) }));
 const PROV_PRESETS = { openai: { base: "https://api.openai.com/v1", key: "OPENAI_API_KEY", cloud: "OpenAI" }, gemini: { base: "https://generativelanguage.googleapis.com/v1beta/openai", key: "GEMINI_API_KEY", cloud: "Google" }, local: { base: "http://localhost:11434/v1", key: "", cloud: null }, custom: { base: "", key: "", cloud: "custom" } };
 const PROV_LABEL = (p) => L("ui.prov." + p.preset).replace(/ \(.*\)$/, "") + ": " + p.model + (p.access === "edit" ? " ✎" : "");
 const buildAgents = () => [
-  ...BUILTIN_AGENTS.filter(([id]) => !HIDDEN_AGENTS.includes(id)).map(([id, hue]) => ({ id, hue, builtin: id !== "room" && id !== "lead", name: L("ui.agent." + id), sub: L("ui.agent." + id + ".sub") })),
-  ...CUSTOM_AGENTS.map((a) => ({ id: a.id, hue: a.hue, name: a.name, custom: true, provider: a.provider || null, sub: a.provider ? L("ui.agent.custom.api", { desc: a.description || a.id, provider: PROV_LABEL(a.provider) }) : L("ui.agent.custom", { desc: a.description || a.id }) })),
+  ...BUILTIN_AGENTS.filter(([id]) => !HIDDEN_AGENTS.includes(id)).map(([id, hue]) => {
+    const h = id === "lead" ? LEAD : BUILTINS[id] || null;
+    const sub = id === "lead" && !LEAD ? L("ui.lead.unset") : L("ui.agent." + id + ".sub") + (h ? " · " + L("ui.runs", { h: harnessLabel(h) }) : "");
+    return { id, hue, builtin: id !== "room" && id !== "lead", unset: id === "lead" && !LEAD, harness: h, name: L("ui.agent." + id), sub };
+  }),
+  ...CUSTOM_AGENTS.map((a) => ({ id: a.id, hue: a.hue, name: a.name, custom: true, provider: a.provider || null, cli: a.cli || null,
+    sub: a.provider ? L("ui.agent.custom.api", { desc: a.description || a.id, provider: PROV_LABEL(a.provider) }) : a.cli ? L("ui.agent.custom.api", { desc: a.description || a.id, provider: L("ui.runs.cli", { cmd: cliName(a.cli) }) }) : L("ui.agent.custom", { desc: a.description || a.id }) })),
 ];
+const runsOnClaude = (a) => a.id !== "room" && a.id !== "lead" && !a.provider && !a.cli && !(a.builtin && a.harness);
 let AGENTS = buildAgents();
 const HUES = ["#5b5bf0", "#0e9f6e", "#d97706", "#7c3aed", "#0891b2", "#db2777", "#e11d48", "#4d7c0f"];
 const state = { product: null, target: "lead", running: new Set(), tab: "chat", toolBoxes: new Map(), roomAgents: new Map(), lastDay: null, unread: new Map() };
@@ -541,7 +566,7 @@ const skillCounts = new Map();   // agent id -> number of attached skills (fille
 function renderAgents() {
   const box = $("agents"); box.replaceChildren();
   for (const a of AGENTS) {
-    const b = el("button", "agent"); b.type = "button"; b.setAttribute("aria-pressed", String(a.id === state.target)); b.style.setProperty("--hue", a.hue);
+    const b = el("button", "agent" + (a.unset ? " unset" : "")); b.type = "button"; b.setAttribute("aria-pressed", String(a.id === state.target)); b.style.setProperty("--hue", a.hue);
     b.append(el("span", "dotc"), a.name);
     if (state.running.has(state.product + "|" + a.id)) b.append(el("span", "busy"));
     const n = state.unread.get(state.product + "|" + a.id);
@@ -552,7 +577,8 @@ function renderAgents() {
   const add = el("button", "agent add", L("ui.agent.add")); add.type = "button"; add.onclick = openAddAgent; box.append(add);
   const cur = AGENTS.find((a) => a.id === state.target) || AGENTS[1];
   const sub = $("agentSub"); sub.textContent = cur.sub;
-  if (cur.id !== "room" && cur.id !== "lead" && !cur.provider) {
+  if (cur.id === "lead") { const s = el("button", "link", L(cur.unset ? "ui.lead.setup" : "ui.lead.change")); s.type = "button"; s.onclick = () => openHarnessDlg("lead"); sub.append(" ", s); }
+  if (runsOnClaude(cur)) {
     const n = skillCounts.get(cur.id);
     const sk = el("button", "link", L("ui.skills.button", { n: n == null ? "…" : n })); sk.type = "button"; sk.onclick = () => openSkills(cur); sub.append(" ", sk);
     if (n == null && !skillCounts.has(cur.id + "|asked")) { skillCounts.set(cur.id + "|asked", 1); api("/api/agents/" + encodeURIComponent(cur.id) + "/skills").then((g) => skillCounts.set(cur.id, g.attached.length)).catch(() => skillCounts.set(cur.id, 0)).then(renderAgents); }
@@ -604,7 +630,7 @@ function addRow(kind, node, ts, agent, via) {
   const r = el("div", "row r-" + kind); const b = el("div", "bubble"); r.dataset.agent = agent || "";
   if (agent && agent !== "system") { const m = agentMeta(agent); const w = el("div", "who", m.name); w.style.color = m.hue; b.append(w); }
   b.append(node);
-  const tm = timeTag(ts); if (tm) { if (via) tm.append(L("ui.via.telegram")); b.append(tm); }
+  const tm = timeTag(ts); if (tm) { if (via) tm.append(L("ui.via." + (["lead", "team"].includes(via) ? via : "telegram"))); b.append(tm); }
   r.append(b); $("log").append(r); return r;
 }
 function renderEntry(en) {
@@ -957,12 +983,45 @@ $("addForm").addEventListener("submit", async (e) => {
 
 /* ---- add / remove an agent, switch language ---- */
 async function refreshAgents() {
-  const r = await api("/api/agents"); CUSTOM_AGENTS = r.agents; HIDDEN_AGENTS = r.hidden || []; AGENTS = buildAgents();
+  const r = await api("/api/agents"); CUSTOM_AGENTS = r.agents; HIDDEN_AGENTS = r.hidden || []; LEAD = r.lead || null; BUILTINS = r.builtins || {}; AGENTS = buildAgents();
   try { aliases = (await api("/api/mentions")).aliases || {}; } catch {}
   buildMentionBar(); renderAgents(); updateComposer();
 }
+// One dialog, three uses: add an agent, choose what the team lead runs on, add the starter team.
+let agMode = "add";
+function setAgMode(mode) {
+  agMode = mode;
+  const add = mode === "add";
+  for (const id of ["agIdRow", "agNameRow", "agDescRow", "agInstrRow"]) $(id).hidden = !add;
+  $("agentTitle").textContent = L(add ? "ui.agent.add.title" : mode === "lead" ? "ui.lead.title" : "ui.starter.title");
+  $("agModeHint").hidden = add; $("agModeHint").textContent = add ? "" : L(mode === "lead" ? "ui.lead.hint" : "ui.starter.hint");
+  $("agSubmit").textContent = L(add ? "ui.agent.submit" : mode === "lead" ? "ui.lead.submit" : "ui.starter.submit");
+  $("agErr").hidden = true; $("agTestMsg").textContent = "";
+}
+function fillHarness(h) {   // shows a saved harness in the form
+  if (!h) return;
+  if (h.kind === "claude") $("agProv").value = "claude";
+  else if (h.kind === "api") { $("agProv").value = h.provider.preset; agProvChanged(); $("agModel").value = h.provider.model; $("agBase").value = h.provider.baseUrl; $("agKeyEnv").value = h.provider.keyEnv || ""; $("agAccess").value = h.provider.access; return; }
+  else { $("agProv").value = "cli"; agProvChanged(); $("agCliPreset").value = h.cli.preset; $("agCliCmd").value = h.cli.command; $("agCliArgs").value = h.cli.args.map((a) => (/\s/.test(a) || !a ? "'" + a + "'" : a)).join(" "); return; }
+  agProvChanged();
+}
+function openHarnessDlg(mode) {
+  setAgMode(mode);
+  $("agProv").value = "claude"; agProvChanged();
+  if (mode === "lead") { fillHarness(LEAD); if (!LEAD || LEAD.kind === "api") $("agAccess").value = "edit"; }   // the lead writes the board
+  $("agRestore").hidden = true; $("agSkillsRow").hidden = true;
+  $("agentDlg").showModal(); $("agProv").focus();
+}
+// The form's harness: { kind: "claude" } | { kind: "api", provider } | { kind: "cli", cli }
+function formHarness() {
+  const pv = $("agProv").value;
+  if (pv === "claude") return { kind: "claude" };
+  if (pv === "cli") return { kind: "cli", cli: { preset: $("agCliPreset").value, command: $("agCliCmd").value.trim(), args: $("agCliArgs").value.trim() } };
+  return { kind: "api", provider: { preset: pv, model: $("agModel").value.trim(), access: $("agAccess").value, ...(pv === "local" || pv === "custom" ? { baseUrl: $("agBase").value.trim() } : {}), keyEnv: pv === "local" ? "" : $("agKeyEnv").value.trim() } };
+}
 // The "add agent" dialog: your skills to pick from, and the built-in agents you removed, to bring back.
 async function openAddAgent() {
+  setAgMode("add");
   $("agErr").hidden = true;
   const rl = $("agRestoreList"); rl.replaceChildren();
   for (const id of HIDDEN_AGENTS) {
@@ -983,9 +1042,11 @@ async function openAddAgent() {
   } catch (e) { list.replaceChildren(el("p", "note", errText(e))); }
 }
 function agProvChanged() {
-  const v = $("agProv").value, isApi = v !== "claude", P = PROV_PRESETS[v];
-  $("agApi").hidden = !isApi; $("agLevelRow").hidden = isApi; $("agSkillsRow").hidden = isApi;
-  $("agInstrHint").textContent = L(isApi ? "ui.prov.instr.hint" : "ui.agent.instr.hint");
+  const v = $("agProv").value, isCli = v === "cli", isApi = v !== "claude" && !isCli, P = PROV_PRESETS[v];
+  $("agApi").hidden = !isApi; $("agCli").hidden = !isCli; $("agLevelRow").hidden = v !== "claude" || agMode !== "add"; $("agSkillsRow").hidden = v !== "claude" || agMode !== "add";
+  $("agInstrHint").textContent = L(v !== "claude" ? "ui.prov.instr.hint" : "ui.agent.instr.hint");
+  $("agTestMsg").textContent = "";
+  if (isCli) { if (!$("agCliCmd").value) cliPresetChanged(); return; }
   if (!isApi) return;
   $("agBaseRow").hidden = !(v === "local" || v === "custom"); $("agKeyRow").hidden = v === "local";
   $("agBase").value = P.base; $("agKeyEnv").value = P.key;
@@ -994,9 +1055,20 @@ function agProvChanged() {
   $("agTestMsg").textContent = ""; $("agModels").replaceChildren();
 }
 $("agProv").addEventListener("change", agProvChanged);
+function cliPresetChanged() { const P = CLI_PRESETS_UI[$("agCliPreset").value]; $("agCliCmd").value = P.command; $("agCliArgs").value = P.args; }
+$("agCliPreset").addEventListener("change", cliPresetChanged);
 $("agTest").onclick = async () => {
   const msg = $("agTestMsg"); msg.textContent = "…"; msg.style.color = "";
   const v = $("agProv").value;
+  if (v === "claude" || v === "cli") {   // Claude Code: is it installed? A command line: run it once with a tiny prompt
+    try {
+      const r = await api("/api/harness/test", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ harness: formHarness() }) });
+      if (v === "claude") { msg.style.color = r.ok ? "" : "var(--bad)"; msg.textContent = r.ok ? L("ui.claude.test.ok", { v: r.claude.version || "?" }) : L("ui.claude.test.bad"); return; }
+      msg.style.color = r.ok ? "" : "var(--bad)";
+      msg.textContent = r.ok ? L("ui.cli.test.ok", { text: (r.text || "").slice(0, 120) }) : r.notFound ? L("ui.cli.test.notfound") : L("ui.cli.test.fail", { code: r.code, err: (r.stderr || "").slice(-200) });
+    } catch (e) { msg.style.color = "var(--bad)"; msg.textContent = errText(e); }
+    return;
+  }
   try {
     const r = await api("/api/providers/test", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ provider: { preset: v, baseUrl: $("agBase").value.trim() || undefined, model: $("agModel").value.trim() || undefined, keyEnv: v === "local" ? "" : $("agKeyEnv").value.trim() } }) });
     $("agModels").replaceChildren(...r.models.map((m) => { const o = document.createElement("option"); o.value = m; return o; }));
@@ -1007,13 +1079,23 @@ $("agCancel").onclick = () => $("agentDlg").close();
 $("agentForm").addEventListener("submit", async (e) => {
   e.preventDefault();
   const btn = $("agSubmit"), err = $("agErr"); err.hidden = true; btn.disabled = true;
-  const pv = $("agProv").value;
+  const pv = $("agProv").value, h = formHarness();
+  if (agMode !== "add") {   // the team lead, or the starter team
+    try {
+      if (agMode === "lead") await api("/api/team/lead", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ harness: h }) });
+      else await api("/api/team/starter", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ harness: h }) });
+      $("agentDlg").close(); await refreshAgents(); refresh();
+    } catch (ex) { err.textContent = errText(ex); err.hidden = false; }
+    finally { btn.disabled = false; }
+    return;
+  }
   const body = { id: $("agId").value.trim(), name: $("agName").value.trim(), description: $("agDesc").value.trim(), instructions: $("agInstr").value };
   if (pv === "claude") { body.preset = $("agPreset").value; body.skills = [...$("agSkillList").querySelectorAll("input:checked")].map((c) => c.value); }
-  else body.provider = { preset: pv, model: $("agModel").value.trim(), access: $("agAccess").value, ...(pv === "local" || pv === "custom" ? { baseUrl: $("agBase").value.trim() } : {}), keyEnv: pv === "local" ? "" : $("agKeyEnv").value.trim() };
+  else if (pv === "cli") body.cli = h.cli;
+  else body.provider = h.provider;
   try {
     const r = await api("/api/agents", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
-    $("agentDlg").close(); for (const id of ["agId", "agName", "agDesc", "agInstr", "agModel"]) $(id).value = ""; $("agProv").value = "claude"; agProvChanged();
+    $("agentDlg").close(); for (const id of ["agId", "agName", "agDesc", "agInstr", "agModel", "agCliCmd", "agCliArgs"]) $(id).value = ""; $("agProv").value = "claude"; agProvChanged();
     if (r.skills?.length) skillCounts.set(r.agent.id, r.skills.length);
     await refreshAgents(); state.target = r.agent.id; renderAgents(); refresh(); markViewed();
     if (r.skillsError) alert(L("ui.agent.skills.failed", { error: r.skillsError.error }));
@@ -1088,7 +1170,7 @@ $("skSave").onclick = async () => {
 $("skClose").onclick = () => $("skillDlg").close();
 
 /* ---- first-run tutorial (also opened any time with the ? button) ---- */
-const TOUR_STEPS = ["s0", "s1", "s2", "s3", "s4", "s5"];
+const TOUR_STEPS = ["s0", "s1", "sl", "st", "s2", "s3", "s4", "s5"];
 let tourN = 0, tourInfo = null, tourAuto = false;
 async function tourLoad(fresh) { try { tourInfo = await api("/api/setup" + (fresh ? "?fresh=1" : "")); } catch { tourInfo = null; } }
 function chk(state, text, btn) {
@@ -1104,32 +1186,33 @@ async function tourRender() {
   tourPara(body, L("ui.tour." + id + ".body", { workspace: tourInfo ? tourInfo.workspace : "…" }));
   $("tourBack").style.visibility = tourN === 0 ? "hidden" : "visible";
   $("tourNext").textContent = L(tourN === TOUR_STEPS.length - 1 ? "ui.tour.finish" : "ui.tour.next");
-  if (id === "s1" || id === "s2") await tourLoad(false);
+  if (["s1", "sl", "st", "s2"].includes(id)) { await tourLoad(false); await refreshAgents().catch(() => {}); }
   const s = tourInfo; if (!s) return;
   if (id === "s1") {
     checks.append(chk(s.nodeOk ? "ok" : "bad", L(s.nodeOk ? "ui.tour.chk.node" : "ui.tour.chk.node.bad", { v: s.node })));
-    if (!s.claude.found) checks.append(chk("bad", L("ui.tour.chk.claude.bad")));
+    // Claude Code is optional now: it matters only for agents that run on it
+    if (!s.claude.found) checks.append(chk("warn", L("ui.tour.chk.claude.bad")));
     else {
       checks.append(chk("ok", L("ui.tour.chk.claude", { v: s.claude.version || "?" })));
       if (s.claude.loggedIn === true) checks.append(chk("ok", L("ui.tour.chk.login", { method: s.claude.method || "claude" })));
-      else checks.append(chk(s.claude.loggedIn === false ? "bad" : "warn", L(s.claude.loggedIn === false ? "ui.tour.chk.login.bad" : "ui.tour.chk.login.unknown")));
+      else checks.append(chk("warn", L(s.claude.loggedIn === false ? "ui.tour.chk.login.bad" : "ui.tour.chk.login.unknown")));
     }
     if (s.apiKeyInEnv) checks.append(chk("warn", L("ui.tour.chk.apikey")));
-    const d = s.defaults;
-    if (!d.available) checks.append(chk("warn", L("ui.tour.chk.nodefaults")));
-    else {
-      const full = d.agents.present === d.agents.total && d.skills.present === d.skills.total;
-      checks.append(chk(d.agents.present === d.agents.total ? "ok" : "warn", L("ui.tour.chk.agents", { n: d.agents.present, total: d.agents.total })));
-      checks.append(chk(d.skills.present === d.skills.total ? "ok" : "warn", L("ui.tour.chk.skills", { n: d.skills.present, total: d.skills.total }),
-        full ? null : { label: L("ui.tour.install"), onclick: async () => { try { await api("/api/setup/install-defaults", { method: "POST" }); await refreshAgents().catch(() => {}); await tourRender(); tourMsgSet(L("ui.tour.install.done")); } catch (e) { tourMsgSet(errText(e)); } } }));
-    }
     const re = el("button", "btn", L("ui.tour.recheck")); re.type = "button"; re.onclick = async () => { await tourLoad(true); await tourRender(); }; checks.append(re);
+  } else if (id === "sl") {
+    checks.append(chk(LEAD ? "ok" : "warn", LEAD ? L("ui.tour.chk.lead", { h: harnessLabel(LEAD) }) : L("ui.tour.chk.lead.none"), { label: L(LEAD ? "ui.lead.change" : "ui.tour.setlead"), onclick: () => openHarnessDlg("lead") }));
+  } else if (id === "st") {
+    checks.append(chk(s.teamSize > 0 ? "ok" : "warn", s.teamSize > 0 ? L("ui.tour.chk.team", { n: s.teamSize }) : L("ui.tour.chk.team.none")));
+    const row = el("div", "actions");
+    if (HIDDEN_AGENTS.length) { const b = el("button", "btn primary", L("ui.tour.starter")); b.type = "button"; b.onclick = () => openHarnessDlg("starter"); row.append(b); }
+    const a = el("button", "btn", L("ui.tour.open.agent")); a.type = "button"; a.onclick = () => openAddAgent(); row.append(a);
+    checks.append(row);
   } else if (id === "s2") {
     checks.append(chk(s.projects > 0 ? "ok" : "warn", s.projects > 0 ? L("ui.tour.chk.projects", { n: s.projects }) : L("ui.tour.chk.projects.none"), { label: L("ui.tour.addproject"), onclick: () => $("addBtn").click() }));
   } else if (id === "s4") {
     const row = el("div", "actions");
     const t = el("button", "btn", L("ui.tour.open.telegram")); t.type = "button"; t.onclick = () => openTelegram();
-    const a = el("button", "btn", L("ui.tour.open.agent")); a.type = "button"; a.onclick = () => { $("agErr").hidden = true; $("agentDlg").showModal(); $("agId").focus(); };
+    const a = el("button", "btn", L("ui.tour.open.agent")); a.type = "button"; a.onclick = () => openAddAgent();
     row.append(t, a); checks.append(row);
   }
 }
