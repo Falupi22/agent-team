@@ -1,0 +1,1120 @@
+<!DOCTYPE html>
+<html lang="__LANG__" dir="__DIR__">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>__TITLE__</title>
+<!--BOOT-->
+<script>
+  // Runs before first paint so there is no light flash in dark mode.
+  (function () {
+    var stored = null; try { stored = localStorage.getItem("theme"); } catch (e) {}
+    var mq = window.matchMedia("(prefers-color-scheme: dark)");
+    function apply() { document.documentElement.dataset.theme = (stored === "light" || stored === "dark") ? stored : (mq.matches ? "dark" : "light"); }
+    apply(); mq.addEventListener("change", apply);
+    window.__setTheme = function (t) { stored = t; try { localStorage.setItem("theme", t); } catch (e) {} apply(); };
+  })();
+</script>
+<style>
+  :root {
+    --bg:#f4f5f8; --surface:#ffffff; --surface-2:#f0f2f6; --line:#e3e6ec; --text:#171a21; --muted:#677084;
+    --accent:#5b5bf0; --accent-2:#7a5af8; --accent-soft:#ecebff; --on-accent:#fff;
+    --ok:#12805c; --ok-soft:#e1f5ec; --warn:#a15c07; --warn-soft:#fdf0d8; --bad:#c2293d; --bad-soft:#fde7ea; --info:#1d6fd6; --info-soft:#e3effc;
+    --shadow:0 1px 2px rgba(20,24,40,.06), 0 6px 20px rgba(20,24,40,.06);
+    --r:14px; --r-sm:9px; --sp-1:4px; --sp-2:8px; --sp-3:12px; --sp-4:16px; --sp-5:24px;
+    --font: "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, "Heebo", Arial, sans-serif;
+  }
+  /* Theme is set by the head script: data-theme="light" | "dark" (stored choice, else the system setting). */
+  :root[data-theme="dark"] {
+    color-scheme:dark;
+    --bg:#0e1014; --surface:#171a21; --surface-2:#1f232c; --line:#303644; --text:#e8eaf0; --muted:#a0a9ba;
+    --accent:#8b8bff; --accent-2:#a78bfa; --accent-soft:#25254a; --on-accent:#10101f;
+    --ok:#4cd6a0; --ok-soft:#12302a; --warn:#f0b955; --warn-soft:#352a12; --bad:#ff8a98; --bad-soft:#3a1a20; --info:#73b2ff; --info-soft:#14283f;
+    --shadow:0 1px 2px rgba(0,0,0,.45);
+  }
+  :root[data-theme="light"] { color-scheme:light; }
+  * { box-sizing:border-box; }
+  html, body { height:100%; }
+  body { margin:0; font:15px/1.6 var(--font); background:var(--bg); color:var(--text); display:flex; -webkit-font-smoothing:antialiased; }
+  button, select, textarea { font:inherit; color:inherit; }
+  button { cursor:pointer; }
+  :focus-visible { outline:2px solid var(--accent); outline-offset:2px; border-radius:6px; }
+  [hidden] { display:none !important; }
+  .md { overflow-wrap:anywhere; } .md ul { padding-inline-start:1.3em; margin:.3em 0; } .md p { margin:.3em 0; } .md h4 { margin:.6em 0 .3em; }
+  .sr { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
+
+  /* sidebar */
+  aside { width:260px; flex:none; background:var(--surface); border-inline-end:1px solid var(--line); display:flex; flex-direction:column; padding:var(--sp-4); gap:var(--sp-4); }
+  .brand { display:flex; align-items:center; gap:var(--sp-3); font-weight:700; font-size:17px; }
+  .logo { width:34px; height:34px; border-radius:10px; background:linear-gradient(135deg,var(--accent),var(--accent-2)); color:var(--on-accent); display:grid; place-items:center; font-size:16px; }
+  .side-label { font-size:12px; color:var(--muted); font-weight:600; letter-spacing:.02em; margin:0 var(--sp-1); }
+  #products { display:flex; flex-direction:column; gap:var(--sp-2); overflow:auto; }
+  .prod { display:flex; align-items:center; gap:var(--sp-3); width:100%; text-align:start; padding:10px var(--sp-3); border:1px solid transparent; background:none; border-radius:var(--r-sm); transition:background .15s, border-color .15s; }
+  .prod:hover { background:var(--surface-2); }
+  .prod[aria-current="true"] { background:var(--accent-soft); border-color:color-mix(in srgb, var(--accent) 35%, transparent); }
+  .avatar { width:32px; height:32px; border-radius:9px; display:grid; place-items:center; font-weight:700; font-size:14px; color:var(--on-accent); flex:none; background:var(--hue,var(--accent)); }
+  .prod .name { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:600; }
+  .pulse { width:9px; height:9px; border-radius:50%; background:var(--ok); box-shadow:0 0 0 0 color-mix(in srgb, var(--ok) 60%, transparent); animation:pulse 1.6s infinite; }
+  @keyframes pulse { 70% { box-shadow:0 0 0 8px transparent; } 100% { box-shadow:0 0 0 0 transparent; } }
+  .side-foot { margin-top:auto; display:flex; flex-direction:column; gap:var(--sp-2); font-size:12.5px; color:var(--muted); }
+  .chip { display:inline-flex; align-items:center; gap:6px; padding:3px 10px; border-radius:999px; background:var(--surface-2); font-size:12.5px; width:fit-content; }
+  .chip i { width:8px; height:8px; border-radius:50%; background:var(--muted); display:inline-block; }
+  button.chip { border:0; cursor:pointer; color:inherit; font:inherit; font-size:12.5px; }
+  button.chip:hover { background:var(--line); }
+  button.chip:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
+  .chip.ok i { background:var(--ok); } .chip.bad i { background:var(--bad); } .chip.warn i { background:var(--warn); }
+
+  /* main */
+  main { flex:1; min-width:0; display:flex; flex-direction:column; }
+  .topbar { display:flex; align-items:center; gap:var(--sp-4); padding:var(--sp-3) var(--sp-5); background:var(--surface); border-bottom:1px solid var(--line); flex-wrap:wrap; }
+  .topbar h2 { margin:0; font-size:18px; }
+  .tabs { display:flex; gap:var(--sp-1); background:var(--surface-2); padding:4px; border-radius:11px; margin-inline-start:auto; }
+  .tab { border:0; background:none; padding:6px 16px; border-radius:8px; color:var(--muted); font-weight:600; transition:background .15s,color .15s; }
+  .tab[aria-selected="true"] { background:var(--surface); color:var(--text); box-shadow:var(--shadow); }
+  .agents { display:flex; gap:var(--sp-2); padding:var(--sp-3) var(--sp-5); overflow-x:auto; background:var(--surface); border-bottom:1px solid var(--line); }
+  .agent { display:inline-flex; align-items:center; gap:8px; padding:6px 14px 6px 12px; border:1px solid var(--line); background:var(--surface); border-radius:999px; white-space:nowrap; font-weight:500; transition:all .15s; }
+  .agent:hover { border-color:var(--accent); }
+  .agent[aria-pressed="true"] { background:var(--accent); color:var(--on-accent); border-color:var(--accent); }
+  .agent .dotc { width:9px; height:9px; border-radius:50%; background:var(--hue); }
+  .agent[aria-pressed="true"] .dotc { background:var(--on-accent); }
+  .agent .busy { width:7px; height:7px; border-radius:50%; background:var(--ok); animation:pulse 1.6s infinite; }
+  .badge { min-width:19px; height:19px; padding:0 6px; border-radius:999px; background:var(--accent); color:var(--on-accent); font-size:11.5px; font-weight:700; line-height:19px; text-align:center; font-variant-numeric:tabular-nums; }
+  .agent[aria-pressed="true"] .badge { background:var(--on-accent); color:var(--accent); }
+  .prod .badge { background:var(--bad); color:#fff; }
+  .agent-sub { font-size:12.5px; color:var(--muted); padding:0 var(--sp-5); margin-top:var(--sp-2); min-height:22px; }
+
+  .view { flex:1; min-height:0; display:none; }
+  .view.on { display:flex; flex-direction:column; }
+
+  /* chat */
+  #log { flex:1; overflow-y:auto; overflow-x:hidden; padding:var(--sp-5); display:flex; flex-direction:column; gap:var(--sp-3); scroll-behavior:smooth; }
+  .row { display:flex; gap:var(--sp-3); max-width:min(860px,100%); }
+  .row.r-user { align-self:flex-start; flex-direction:row; }
+  .row.r-agent { align-self:flex-end; }
+  .bubble { padding:10px 14px; border-radius:var(--r); overflow-wrap:anywhere; min-width:0; }
+  .row.r-user .bubble { background:linear-gradient(135deg,var(--accent),var(--accent-2)); color:var(--on-accent); border-end-start-radius:4px; white-space:pre-wrap; }
+  .row.r-agent .bubble { background:var(--surface); border:1px solid var(--line); border-end-end-radius:4px; box-shadow:var(--shadow); }
+  .row.r-user .bubble { border:1px solid transparent; }
+  .ts { display:block; margin-top:4px; font-size:11px; opacity:.7; text-align:end; font-variant-numeric:tabular-nums; }
+  .meta.day { margin:6px 0; padding:2px 12px; background:var(--surface-2); border-radius:999px; }
+  .who { font-size:12px; font-weight:700; margin-bottom:2px; }
+  .mentionbar { max-width:960px; margin:0 auto 8px; display:flex; gap:6px; flex-wrap:wrap; align-items:center; font-size:12.5px; color:var(--muted); }
+  .mchip { border:1px solid var(--line); background:var(--surface); border-radius:999px; padding:2px 10px; font-size:12.5px; border-inline-start:3px solid var(--hue); }
+  .mchip:hover { border-color:var(--hue); }
+  #toHint { color:var(--accent); font-weight:600; }
+  .usage { margin-top:8px; padding-top:6px; border-top:1px dashed var(--line); font-size:12px; color:var(--muted); display:flex; flex-wrap:wrap; gap:4px 12px; }
+  .usage b { font-weight:600; color:var(--text); }
+  .theme-btn { margin-inline-start:auto; border:1px solid var(--line); background:var(--surface-2); width:34px; height:34px; border-radius:10px; font-size:16px; line-height:1; display:grid; place-items:center; }
+  .theme-btn:hover { border-color:var(--accent); }
+  .theme-btn + .theme-btn { margin-inline-start:0; }
+  #langBtn { font-size:12px; font-weight:700; }
+  /* left-to-right: user bubbles on the right, agent bubbles on the left (the base rules are written for right-to-left) */
+  html[dir=ltr] .row.r-user { align-self:flex-end; }
+  html[dir=ltr] .row.r-agent, html[dir=ltr] .banner, html[dir=ltr] .working { align-self:flex-start; }
+  html[dir=ltr] .row.r-user .bubble { border-end-start-radius:var(--r); border-end-end-radius:4px; }
+  html[dir=ltr] .row.r-agent .bubble { border-end-end-radius:var(--r); border-end-start-radius:4px; }
+  .agent.add { border-style:dashed; color:var(--muted); }
+  .agent.add:hover { color:var(--text); }
+  button.link { border:0; background:none; color:var(--accent); text-decoration:underline; padding:0 4px; cursor:pointer; font-size:inherit; }
+  .bubble p { margin:0 0 .6em; } .bubble p:last-child, .bubble ul:last-child, .bubble ol:last-child { margin-bottom:0; }
+  .bubble h4 { margin:.4em 0 .3em; font-size:15px; }
+  .bubble ul, .bubble ol { margin:0 0 .6em; padding-inline-start:1.3em; }
+  .bubble code { background:var(--surface-2); padding:1px 6px; border-radius:6px; font:13px ui-monospace, Consolas, monospace; direction:ltr; unicode-bidi:isolate; }
+  .row.r-user .bubble code { background:rgba(255,255,255,.2); }
+  details.tools { align-self:flex-end; max-width:min(860px,100%); background:var(--surface-2); border:1px solid var(--line); border-radius:var(--r-sm); padding:6px 12px; font-size:13px; color:var(--muted); }
+  details.tools summary { cursor:pointer; font-weight:600; }
+  details.tools div { direction:ltr; text-align:left; font:12.5px ui-monospace, Consolas, monospace; padding:2px 0; overflow-wrap:anywhere; }
+  .banner { align-self:flex-end; max-width:min(860px,100%); padding:8px 12px; border-radius:var(--r-sm); font-size:13.5px; white-space:pre-wrap; overflow-wrap:anywhere; }
+  .banner.warn { background:var(--warn-soft); color:var(--warn); } .banner.bad { background:var(--bad-soft); color:var(--bad); }
+  .meta { align-self:center; font-size:12px; color:var(--muted); }
+  .working { align-self:flex-end; display:flex; align-items:center; gap:10px; color:var(--muted); font-size:13.5px; }
+  .dots { display:inline-flex; gap:4px; } .dots b { width:6px; height:6px; border-radius:50%; background:var(--accent); animation:bounce 1.2s infinite ease-in-out; } .dots b:nth-child(2){animation-delay:.15s} .dots b:nth-child(3){animation-delay:.3s}
+  @keyframes bounce { 0%,80%,100% { transform:scale(.6); opacity:.5; } 40% { transform:scale(1); opacity:1; } }
+  .empty { margin:auto; text-align:center; color:var(--muted); max-width:380px; padding:var(--sp-5); }
+  .empty .big { font-size:34px; margin-bottom:var(--sp-2); }
+  .empty h3 { margin:0 0 6px; color:var(--text); }
+  .suggest { display:flex; flex-wrap:wrap; gap:var(--sp-2); justify-content:center; margin-top:var(--sp-4); }
+  .suggest button { border:1px solid var(--line); background:var(--surface); padding:6px 12px; border-radius:999px; }
+  .suggest button:hover { border-color:var(--accent); color:var(--accent); }
+
+  .composer { padding:var(--sp-3) var(--sp-5) var(--sp-4); background:linear-gradient(to top,var(--bg) 70%,transparent); }
+  .box { display:flex; align-items:flex-end; gap:var(--sp-2); background:var(--surface); border:1px solid var(--line); border-radius:var(--r); padding:8px; box-shadow:var(--shadow); max-width:960px; margin-inline:auto; }
+  .box:focus-within { border-color:var(--accent); }
+  .box textarea { flex:1; border:0; background:none; resize:none; padding:8px 10px; max-height:200px; outline:none; }
+  .btn { border:1px solid var(--line); background:var(--surface); padding:8px 16px; border-radius:var(--r-sm); font-weight:600; transition:all .15s; }
+  .btn:hover:not(:disabled) { border-color:var(--accent); }
+  .btn:disabled { opacity:.45; cursor:default; }
+  .btn.primary { background:linear-gradient(135deg,var(--accent),var(--accent-2)); color:var(--on-accent); border-color:transparent; }
+  .btn.danger { color:var(--bad); }
+  .add-prod { width:100%; margin-top:var(--sp-2); border:1px dashed var(--line); background:none; border-radius:var(--r-sm); padding:8px; color:var(--muted); font-weight:600; transition:all .15s; }
+  .add-prod:hover { border-color:var(--accent); color:var(--text); }
+  dialog#addDlg, dialog#agentDlg, dialog#skillDlg, dialog#tgDlg, dialog#tourDlg { border:1px solid var(--line); border-radius:var(--r); background:var(--surface); color:var(--text); padding:0; width:min(480px,92vw); box-shadow:0 20px 60px rgba(0,0,0,.35); }
+  dialog#addDlg::backdrop, dialog#agentDlg::backdrop, dialog#skillDlg::backdrop, dialog#tgDlg::backdrop, dialog#tourDlg::backdrop { background:rgba(0,0,0,.45); }
+  #agentForm { display:flex; flex-direction:column; gap:var(--sp-3); padding:var(--sp-4); }
+  #agentForm h3 { margin:0; font-size:17px; }
+  #agentForm label { display:flex; flex-direction:column; gap:4px; font-size:13px; font-weight:600; }
+  #agentForm label small { font-weight:400; color:var(--muted); }
+  #agentForm input[type=text], #agentForm textarea, #agentForm select { border:1px solid var(--line); background:var(--surface-2); border-radius:var(--r-sm); padding:9px 10px; font-weight:400; font:inherit; width:100%; box-sizing:border-box; }
+  #agentForm input:focus-visible, #agentForm textarea:focus-visible, #agentForm select:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
+  #agentForm #agId { direction:ltr; text-align:left; }
+  #agentForm .note { margin:0; font-size:12.5px; color:var(--muted); } #agentForm #agBase, #agentForm #agModel, #agentForm #agKeyEnv { direction:ltr; text-align:left; }
+  #agentForm .actions { align-items:center; }
+  #agentForm .actions { display:flex; gap:8px; }
+  #tourBox { display:flex; flex-direction:column; gap:var(--sp-3); padding:var(--sp-4); max-height:85vh; overflow:auto; }
+  #tourBox h3 { margin:0; font-size:19px; }
+  .tour-head { display:flex; justify-content:space-between; align-items:center; font-size:12.5px; color:var(--muted); }
+  #tourBody p { margin:0 0 8px; line-height:1.55; } #tourBody p.b { padding-inline-start:4px; }
+  #tourChecks { display:flex; flex-direction:column; gap:6px; }
+  .chk { display:flex; gap:10px; align-items:flex-start; padding:8px 10px; background:var(--surface-2); border-radius:var(--r-sm); font-size:13.5px; }
+  .chk .ic { font-weight:700; width:18px; text-align:center; flex:none; } .chk.ok .ic { color:var(--ok); } .chk.bad .ic { color:var(--bad); } .chk.warn .ic { color:var(--warn); }
+  .chk .tx { flex:1; min-width:0; overflow-wrap:anywhere; } .chk .btn { padding:3px 12px; font-size:12.5px; flex:none; }
+  #tourBox .actions { display:flex; gap:8px; justify-content:space-between; margin-top:4px; }
+  #tgBox { display:flex; flex-direction:column; gap:var(--sp-3); padding:var(--sp-4); max-height:85vh; overflow:auto; }
+  #tgBox h3, #tgBox h4 { margin:0; }
+  #tgBox h3 { font-size:17px; } #tgBox h4 { font-size:15px; }
+  #tgBox .note { margin:0; font-size:12.5px; color:var(--muted); } #tgBox .pre { white-space:pre-line; }
+  #tgBox .warnnote { color:var(--warn); }
+  #tgBox label { display:flex; flex-direction:column; gap:4px; font-size:13px; font-weight:600; }
+  #tgBox label small { font-weight:400; color:var(--muted); }
+  #tgBox label.check { flex-direction:row; align-items:flex-start; gap:8px; font-weight:400; }
+  #tgBox input[type=password], #tgBox select { border:1px solid var(--line); background:var(--surface-2); border-radius:var(--r-sm); padding:9px 10px; font:inherit; width:100%; box-sizing:border-box; direction:ltr; text-align:left; }
+  #tgBox .codeline { display:block; font-size:26px; letter-spacing:3px; padding:10px 14px; background:var(--surface-2); border-radius:var(--r-sm); direction:ltr; text-align:center; user-select:all; }
+  #tgBox a { color:var(--accent); overflow-wrap:anywhere; direction:ltr; unicode-bidi:isolate; }
+  #tgConnect, #tgPair, #tgDone, #tgForm { display:flex; flex-direction:column; gap:var(--sp-3); }
+  #tgBox .actions { display:flex; gap:8px; flex-wrap:wrap; }
+  #skillBox { display:flex; flex-direction:column; gap:var(--sp-3); padding:var(--sp-4); max-height:85vh; overflow:auto; }
+  #skillBox h3 { margin:0; font-size:17px; }
+  #skillBox .note { margin:0; font-size:12.5px; color:var(--muted); }
+  #skillBox .sk { display:flex; gap:8px; align-items:flex-start; padding:6px 4px; border-radius:var(--r-sm); }
+  #skillBox .sk:hover { background:var(--surface-2); }
+  #skillBox .sk input { margin-top:3px; }
+  #skillBox .sk b { font-weight:600; direction:ltr; unicode-bidi:isolate; }
+  #skillBox .sk small { display:block; color:var(--muted); font-weight:400; }
+  #skillBox .sk .tag { display:inline-block; margin-inline-start:6px; padding:0 6px; border-radius:999px; background:var(--accent-soft); color:var(--accent); font-size:11px; }
+  #skillBox .sk.ro { opacity:.85; }
+  #skillBox summary { cursor:pointer; font-size:13px; font-weight:600; }
+  #skForm { display:flex; flex-direction:column; gap:var(--sp-3); }
+  #skForm label { display:flex; flex-direction:column; gap:4px; font-size:13px; font-weight:600; }
+  #skForm label small { font-weight:400; color:var(--muted); }
+  #skForm input[type=text], #skForm textarea { border:1px solid var(--line); background:var(--surface-2); border-radius:var(--r-sm); padding:9px 10px; font:inherit; font-weight:400; width:100%; box-sizing:border-box; }
+  #skForm #skId { direction:ltr; text-align:left; }
+  #skillBox .actions { display:flex; gap:8px; }
+  #addForm { display:flex; flex-direction:column; gap:var(--sp-3); padding:var(--sp-4); }
+  #addForm h3 { margin:0; font-size:17px; }
+  #addForm label { display:flex; flex-direction:column; gap:4px; font-size:13px; font-weight:600; }
+  #addForm label small { font-weight:400; color:var(--muted); }
+  #addForm input[type=text] { border:1px solid var(--line); background:var(--surface-2); border-radius:var(--r-sm); padding:9px 10px; direction:ltr; text-align:left; font-weight:400; }
+  #addForm input[type=text]:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
+  #addForm .check { flex-direction:row; align-items:flex-start; gap:8px; font-weight:400; }
+  #addForm .actions { display:flex; gap:8px; justify-content:flex-start; }
+  .hint { max-width:960px; margin:6px auto 0; display:flex; gap:var(--sp-2); flex-wrap:wrap; align-items:center; font-size:12.5px; color:var(--muted); }
+  .hint .btn { padding:3px 12px; font-weight:500; font-size:12.5px; }
+
+  /* board */
+  .page { padding:var(--sp-5); overflow:auto; flex-direction:column; gap:var(--sp-5); }
+  .card { background:var(--surface); border:1px solid var(--line); border-radius:var(--r); padding:var(--sp-4) var(--sp-5); box-shadow:var(--shadow); }
+  .card h3 { margin:0 0 var(--sp-2); font-size:15px; }
+  .kanban { display:grid; grid-template-columns:repeat(5,minmax(190px,1fr)); gap:var(--sp-3); overflow-x:auto; }
+  .col { background:var(--surface-2); border-radius:var(--r); padding:var(--sp-3); min-height:120px; }
+  .col h4 { margin:0 0 var(--sp-3); font-size:13px; display:flex; justify-content:space-between; align-items:center; }
+  .col h4 span { background:var(--surface); border-radius:999px; padding:0 8px; font-size:12px; color:var(--muted); }
+  .task { background:var(--surface); border:1px solid var(--line); border-radius:var(--r-sm); padding:10px 12px; margin-bottom:var(--sp-2); font-size:14px; }
+  .task .t-meta { color:var(--muted); font-size:12px; margin-top:4px; display:flex; gap:8px; flex-wrap:wrap; }
+  .col[data-s="doing"] h4 { color:var(--info); } .col[data-s="blocked"] h4 { color:var(--bad); } .col[data-s="review"] h4 { color:var(--warn); } .col[data-s="done"] h4 { color:var(--ok); }
+  pre.doc { margin:0; white-space:pre-wrap; font:inherit; overflow-wrap:anywhere; }
+  select.pick { border:1px solid var(--line); background:var(--surface); padding:6px 10px; border-radius:var(--r-sm); margin-bottom:var(--sp-3); }
+  .skeleton { height:14px; border-radius:7px; background:linear-gradient(90deg,var(--surface-2),var(--line),var(--surface-2)); background-size:200% 100%; animation:sk 1.3s infinite; margin:10px 0; }
+  @keyframes sk { to { background-position:-200% 0; } }
+
+  @media (max-width: 760px) {
+    body { flex-direction:column; }
+    aside { width:auto; flex-direction:row; align-items:center; padding:var(--sp-2) var(--sp-3); overflow-x:auto; }
+    aside .side-label, .side-foot { display:none; }
+    #products { flex-direction:row; }
+    .topbar, .agents, .page, #log, .composer { padding-inline:var(--sp-3); }
+    .tabs { margin-inline-start:0; }
+  }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation:none !important; transition:none !important; scroll-behavior:auto !important; } }
+</style>
+</head>
+<body>
+<aside data-i18n-attr="aria-label:ui.side.aria">
+  <div class="brand"><div class="logo" aria-hidden="true">✦</div><span data-i18n="ui.title"></span><button class="theme-btn" id="langBtn" type="button" data-i18n-attr="aria-label:ui.lang.switch;title:ui.lang.switch" data-i18n="ui.lang.button"></button><button class="theme-btn" id="helpBtn" type="button" data-i18n-attr="aria-label:ui.tour.button;title:ui.tour.button">?</button><button class="theme-btn" id="themeBtn" type="button" data-i18n-attr="aria-label:ui.theme.aria"></button></div>
+  <div>
+    <div class="side-label" data-i18n="ui.side.label"></div>
+    <div id="products" role="list"></div>
+    <p class="side-label" id="noProducts" data-i18n="ui.side.none" hidden></p>
+    <button class="add-prod" id="addBtn" type="button" data-i18n="ui.add.button"></button>
+  </div>
+  <div class="side-foot">
+    <span class="chip" id="connChip"><i></i><span data-i18n="ui.conn.connecting"></span></span>
+    <span class="chip" id="tgChip"><i></i><span data-i18n="ui.tg"></span></span>
+    <button class="chip" id="notifyChip" type="button"><i></i><span data-i18n="ui.notify"></span></button>
+    <button class="chip" id="soundChip" type="button"><i></i><span data-i18n="ui.sound"></span></button>
+    <button class="chip" id="restartChip" type="button" data-i18n-attr="title:ui.restart.title"><i></i><span data-i18n="ui.restart"></span></button>
+  </div>
+</aside>
+
+<main>
+  <div class="topbar">
+    <h2 id="title" data-i18n="ui.side.choose"></h2>
+    <nav class="tabs" role="tablist" data-i18n-attr="aria-label:ui.tabs.aria">
+      <button class="tab" role="tab" data-tab="chat" aria-selected="true" data-i18n="ui.tab.chat"></button>
+      <button class="tab" role="tab" data-tab="board" aria-selected="false" data-i18n="ui.tab.board"></button>
+      <button class="tab" role="tab" data-tab="daily" aria-selected="false" data-i18n="ui.tab.daily"></button>
+    </nav>
+  </div>
+  <div class="agents" id="agents" role="group" data-i18n-attr="aria-label:ui.agents.aria"></div>
+  <div class="agent-sub" id="agentSub"></div>
+
+  <section class="view on" id="chatView" data-i18n-attr="aria-label:ui.chat.aria">
+    <div id="log" role="log" aria-live="polite"></div>
+    <div class="composer">
+      <div class="mentionbar" id="mentionBar" hidden></div>
+      <form class="box" id="form">
+        <label class="sr" for="input" data-i18n="ui.input.label"></label>
+        <textarea id="input" rows="1" data-i18n-attr="placeholder:ui.input.placeholder"></textarea>
+        <button class="btn danger" id="stop" type="button" data-i18n="ui.stop" hidden></button>
+        <button class="btn primary" id="send" type="submit" data-i18n="ui.send"></button>
+      </form>
+      <div class="hint">
+        <button class="btn" type="button" data-q-key="ui.quick.status.q" data-i18n="ui.quick.status"></button>
+        <button class="btn" type="button" data-q-key="ui.quick.daily.q" data-i18n="ui.quick.daily"></button>
+        <button class="btn" type="button" id="reset" data-i18n="ui.reset"></button>
+        <span id="toHint" hidden></span>
+        <span data-i18n="ui.hint"></span>
+      </div>
+    </div>
+  </section>
+  <section class="view page" id="boardView" data-i18n-attr="aria-label:ui.tab.board"></section>
+  <section class="view page" id="dailyView" data-i18n-attr="aria-label:ui.tab.daily"></section>
+</main>
+
+<dialog id="addDlg" aria-labelledby="addTitle">
+  <form id="addForm" method="dialog" novalidate>
+    <h3 id="addTitle" data-i18n="ui.add.title"></h3>
+    <label><span data-i18n="ui.add.name"></span> <small data-i18n="ui.add.name.hint"></small>
+      <input type="text" id="addName" autocomplete="off" spellcheck="false" maxlength="64" placeholder="my-app" required>
+    </label>
+    <label><span data-i18n="ui.add.path"></span> <small data-i18n="ui.add.path.hint"></small>
+      <input type="text" id="addPath" autocomplete="off" spellcheck="false" placeholder="C:\Projects\my-app">
+    </label>
+    <label class="check"><input type="checkbox" id="addFill" checked><span data-i18n="ui.add.fill"></span></label>
+    <div class="banner bad" id="addErr" role="alert" hidden></div>
+    <div class="actions">
+      <button class="btn primary" id="addSubmit" type="submit" data-i18n="ui.add.submit"></button>
+      <button class="btn" id="addCancel" type="button" data-i18n="ui.cancel"></button>
+    </div>
+  </form>
+</dialog>
+<dialog id="agentDlg" aria-labelledby="agentTitle">
+  <form id="agentForm" method="dialog" novalidate>
+    <h3 id="agentTitle" data-i18n="ui.agent.add.title"></h3>
+    <label><span data-i18n="ui.prov.label"></span>
+      <select id="agProv"><option value="claude" data-i18n="ui.prov.claude"></option><option value="openai" data-i18n="ui.prov.openai"></option><option value="gemini" data-i18n="ui.prov.gemini"></option><option value="local" data-i18n="ui.prov.local"></option><option value="custom" data-i18n="ui.prov.custom"></option></select>
+    </label>
+    <label><span data-i18n="ui.agent.id"></span> <small data-i18n="ui.agent.id.hint"></small>
+      <input type="text" id="agId" autocomplete="off" spellcheck="false" maxlength="40" placeholder="researcher" required>
+    </label>
+    <label><span data-i18n="ui.agent.name"></span>
+      <input type="text" id="agName" autocomplete="off" maxlength="40" placeholder="Researcher">
+    </label>
+    <label><span data-i18n="ui.agent.desc"></span> <small data-i18n="ui.agent.desc.hint"></small>
+      <input type="text" id="agDesc" autocomplete="off" maxlength="300">
+    </label>
+    <label><span data-i18n="ui.agent.instr"></span> <small id="agInstrHint" data-i18n="ui.agent.instr.hint"></small>
+      <textarea id="agInstr" rows="6" maxlength="8000"></textarea>
+    </label>
+    <div id="agApi" hidden>
+      <label><span data-i18n="ui.prov.model"></span> <small data-i18n="ui.prov.model.hint"></small>
+        <input type="text" id="agModel" list="agModels" autocomplete="off" spellcheck="false" maxlength="100"><datalist id="agModels"></datalist>
+      </label>
+      <label id="agBaseRow"><span data-i18n="ui.prov.base"></span> <small data-i18n="ui.prov.base.hint"></small>
+        <input type="text" id="agBase" autocomplete="off" spellcheck="false" maxlength="200">
+      </label>
+      <label id="agKeyRow"><span data-i18n="ui.prov.keyenv"></span> <small data-i18n="ui.prov.keyenv.hint"></small>
+        <input type="text" id="agKeyEnv" autocomplete="off" spellcheck="false" maxlength="64" placeholder="OPENAI_API_KEY">
+      </label>
+      <label><span data-i18n="ui.prov.access"></span>
+        <select id="agAccess"><option value="read-only" data-i18n="ui.prov.access.read"></option><option value="edit" data-i18n="ui.prov.access.edit"></option></select>
+      </label>
+      <p class="note" id="agNote"></p><p class="note" id="agSlow" hidden data-i18n="ui.prov.note.slow"></p><p class="note" data-i18n="ui.prov.note.tools"></p>
+      <div class="actions"><button class="btn" id="agTest" type="button" data-i18n="ui.prov.test"></button><span class="note" id="agTestMsg"></span></div>
+    </div>
+    <label id="agLevelRow"><span data-i18n="ui.agent.level"></span>
+      <select id="agPreset">
+        <option value="read-only" data-i18n="ui.agent.level.read"></option>
+        <option value="drafts" data-i18n="ui.agent.level.drafts"></option>
+        <option value="developer" data-i18n="ui.agent.level.dev"></option>
+      </select>
+    </label>
+    <div class="banner bad" id="agErr" role="alert" hidden></div>
+    <div class="actions">
+      <button class="btn primary" id="agSubmit" type="submit" data-i18n="ui.agent.submit"></button>
+      <button class="btn" id="agCancel" type="button" data-i18n="ui.cancel"></button>
+    </div>
+  </form>
+</dialog>
+<dialog id="skillDlg" aria-labelledby="skTitle">
+  <div id="skillBox">
+    <h3 id="skTitle"></h3>
+    <p class="note" data-i18n="ui.skills.hint"></p>
+    <div id="skList"></div>
+    <details id="skPlugin"><summary id="skPluginSum"></summary><p class="note" data-i18n="ui.skills.plugin.hint"></p><div id="skPluginList"></div></details>
+    <button class="btn" id="skNewBtn" type="button" data-i18n="ui.skills.new"></button>
+    <form id="skForm" method="dialog" novalidate hidden>
+      <label><span data-i18n="ui.skills.id"></span> <small data-i18n="ui.skills.id.hint"></small><input type="text" id="skId" autocomplete="off" spellcheck="false" maxlength="64" placeholder="my-skill"></label>
+      <label><span data-i18n="ui.skills.desc"></span> <small data-i18n="ui.skills.desc.hint"></small><input type="text" id="skDesc" autocomplete="off" maxlength="500"></label>
+      <label><span data-i18n="ui.skills.instr"></span><textarea id="skInstr" rows="7" maxlength="20000"></textarea></label>
+      <div class="actions"><button class="btn primary" id="skCreate" type="submit" data-i18n="ui.skills.create"></button></div>
+    </form>
+    <div class="banner bad" id="skErr" role="alert" hidden></div>
+    <div class="banner warn" id="skOk" hidden></div>
+    <div class="actions">
+      <button class="btn primary" id="skSave" type="button" data-i18n="ui.skills.save"></button>
+      <button class="btn" id="skClose" type="button" data-i18n="ui.skills.close"></button>
+    </div>
+  </div>
+</dialog>
+
+<dialog id="tourDlg" aria-labelledby="tourTitle">
+  <div id="tourBox">
+    <div class="tour-head"><span class="tour-step" id="tourStep"></span><button class="link" id="tourSkip" type="button" data-i18n="ui.tour.skip"></button></div>
+    <h3 id="tourTitle"></h3>
+    <div id="tourBody"></div>
+    <div id="tourChecks"></div>
+    <div class="banner warn" id="tourMsg" hidden></div>
+    <div class="actions"><button class="btn" id="tourBack" type="button" data-i18n="ui.tour.back"></button><button class="btn primary" id="tourNext" type="button"></button></div>
+  </div>
+</dialog>
+<dialog id="tgDlg" aria-labelledby="tgTitle">
+  <div id="tgBox">
+    <h3 id="tgTitle" data-i18n="ui.tgd.title"></h3>
+    <div id="tgConnect">
+      <p class="note" data-i18n="ui.tgd.intro"></p>
+      <p class="note pre" data-i18n="ui.tgd.steps"></p>
+      <form id="tgForm" novalidate>
+        <label><span data-i18n="ui.tgd.token"></span> <small data-i18n="ui.tgd.token.hint"></small>
+          <input type="password" id="tgToken" autocomplete="off" spellcheck="false" placeholder="123456789:AA…">
+        </label>
+        <div class="actions"><button class="btn primary" id="tgGo" type="submit" data-i18n="ui.tgd.connect"></button></div>
+      </form>
+    </div>
+    <div id="tgPair" hidden>
+      <h4 data-i18n="ui.tgd.pair.title"></h4>
+      <p id="tgPairText"></p>
+      <code id="tgCode" class="codeline"></code>
+      <p class="note" data-i18n="ui.tgd.pair.link"></p>
+      <a id="tgLink" target="_blank" rel="noopener noreferrer"></a>
+      <p class="note" id="tgWait"></p>
+      <div class="actions"><button class="btn" id="tgCancel" type="button" data-i18n="ui.tgd.pair.cancel"></button></div>
+    </div>
+    <div id="tgDone" hidden>
+      <p><b id="tgBotLine"></b><br><span id="tgChatLine" class="note"></span></p>
+      <label><span data-i18n="ui.tgd.notify"></span>
+        <select id="tgNotify"><option value="always" data-i18n="ui.tgd.notify.always"></option><option value="errors" data-i18n="ui.tgd.notify.errors"></option><option value="off" data-i18n="ui.tgd.notify.off"></option></select>
+      </label>
+      <label class="check"><input type="checkbox" id="tgSummary"><span data-i18n="ui.tgd.summary"></span></label>
+      <label class="check"><input type="checkbox" id="tgAccept"><span data-i18n="ui.tgd.accept"></span></label>
+      <p class="note warnnote" data-i18n="ui.tgd.accept.warn"></p>
+      <div class="actions" id="tgDoneActions">
+        <button class="btn primary" id="tgSave" type="button" data-i18n="ui.tgd.save"></button>
+        <button class="btn" id="tgTest" type="button" data-i18n="ui.tgd.test"></button>
+        <button class="btn danger" id="tgOff" type="button" data-i18n="ui.tgd.disconnect"></button>
+      </div>
+    </div>
+    <p class="note" id="tgEnv" data-i18n="ui.tgd.env" hidden></p>
+    <div class="banner bad" id="tgErr" role="alert" hidden></div>
+    <div class="banner warn" id="tgOk" hidden></div>
+    <div class="actions"><button class="btn" id="tgClose" type="button" data-i18n="ui.tgd.close"></button></div>
+  </div>
+</dialog>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+/* ---- i18n: the server sends the language and its strings (app/i18n.mjs) ---- */
+const LANG = window.__LANG || "en", I18N = window.__I18N || {};
+const L = (key, vars) => String(I18N[key] ?? key).replace(/\{(\w+)\}/g, (m, k) => (vars && k in vars ? vars[k] : m));
+const LOCALE = LANG === "he" ? "he-IL" : "en-GB", DIRN = document.documentElement.dir || "ltr";
+function applyStatic() {
+  document.querySelectorAll("[data-i18n]").forEach((e) => { e.textContent = L(e.dataset.i18n); });
+  document.querySelectorAll("[data-i18n-attr]").forEach((e) => e.dataset.i18nAttr.split(";").forEach((p) => { const [a, k] = p.split(":"); e.setAttribute(a, L(k)); }));
+  document.title = L("ui.title");
+}
+applyStatic();
+const BUILTIN_AGENTS = [["room", "#0ea5e9"], ["lead", "#5b5bf0"], ["developer", "#0e9f6e"], ["test-runner", "#d97706"], ["legal-advisor", "#7c3aed"], ["financial-advisor", "#0891b2"], ["lead-scout", "#db2777"], ["marketing-advisor", "#e11d48"], ["sales-advisor", "#4d7c0f"]];
+let CUSTOM_AGENTS = window.__CUSTOM_AGENTS || [];
+const PROV_PRESETS = { openai: { base: "https://api.openai.com/v1", key: "OPENAI_API_KEY", cloud: "OpenAI" }, gemini: { base: "https://generativelanguage.googleapis.com/v1beta/openai", key: "GEMINI_API_KEY", cloud: "Google" }, local: { base: "http://localhost:11434/v1", key: "", cloud: null }, custom: { base: "", key: "", cloud: "custom" } };
+const PROV_LABEL = (p) => L("ui.prov." + p.preset).replace(/ \(.*\)$/, "") + ": " + p.model + (p.access === "edit" ? " ✎" : "");
+const buildAgents = () => [
+  ...BUILTIN_AGENTS.map(([id, hue]) => ({ id, hue, name: L("ui.agent." + id), sub: L("ui.agent." + id + ".sub") })),
+  ...CUSTOM_AGENTS.map((a) => ({ id: a.id, hue: a.hue, name: a.name, custom: true, provider: a.provider || null, sub: a.provider ? L("ui.agent.custom.api", { desc: a.description || a.id, provider: PROV_LABEL(a.provider) }) : L("ui.agent.custom", { desc: a.description || a.id }) })),
+];
+let AGENTS = buildAgents();
+const HUES = ["#5b5bf0", "#0e9f6e", "#d97706", "#7c3aed", "#0891b2", "#db2777", "#e11d48", "#4d7c0f"];
+const state = { product: null, target: "lead", running: new Set(), tab: "chat", toolBoxes: new Map(), roomAgents: new Map(), lastDay: null, unread: new Map() };
+const hueOf = (name) => HUES[[...name].reduce((a, c) => a + c.charCodeAt(0), 0) % HUES.length];
+const api = async (path, opts) => {
+  const r = await fetch(path, opts);
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) { const e = new Error(j.error || r.statusText); e.code = j.code; throw e; }
+  return j;
+};
+// Server errors carry a code; show the translated text when there is one.
+const errText = (e) => { const k = "ui.err." + (e && e.code); if (!(e && e.code && k in I18N)) return (e && e.message) || String(e); const extra = e.code === "no_dir" && /: /.test(e.message) ? ": " + e.message.split(": ").slice(1).join(": ") : ""; return L(k) + extra; };
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+
+/* ---- safe mini-markdown (DOM only, never innerHTML) ---- */
+function inline(parent, text) {
+  const re = /(\*\*[^*]+\*\*|`[^`]+`)/g; let last = 0, m;
+  while ((m = re.exec(text))) {
+    if (m.index > last) parent.append(text.slice(last, m.index));
+    const tok = m[0];
+    parent.append(tok.startsWith("**") ? el("strong", null, tok.slice(2, -2)) : el("code", null, tok.slice(1, -1)));
+    last = m.index + tok.length;
+  }
+  if (last < text.length) parent.append(text.slice(last));
+}
+function markdown(src) {
+  const root = document.createElement("div"); let list = null, para = null;
+  const flush = () => { list = null; para = null; };
+  for (const raw of src.split(/\r?\n/)) {
+    const line = raw.trimEnd();
+    if (!line.trim()) { flush(); continue; }
+    let m;
+    if ((m = /^#{1,4}\s+(.*)$/.exec(line))) { flush(); const h = el("h4"); inline(h, m[1]); root.append(h); }
+    else if ((m = /^\s*(?:[-*]|\d+[.)])\s+(.*)$/.exec(line))) {
+      const ordered = /^\s*\d/.test(line);
+      if (!list || list.tagName !== (ordered ? "OL" : "UL")) { list = el(ordered ? "ol" : "ul"); root.append(list); para = null; }
+      const li = el("li"); inline(li, m[1]); list.append(li);
+    } else {
+      list = null;
+      if (!para) { para = el("p"); root.append(para); } else para.append(document.createElement("br"));
+      inline(para, line);
+    }
+  }
+  return root;
+}
+
+/* ---- products & agents ---- */
+async function loadProducts() {
+  let list;
+  try { list = await api("/api/products"); } catch { return; }
+  const box = $("products"); box.replaceChildren();
+  $("noProducts").hidden = list.length > 0;
+  for (const p of list) {
+    const b = el("button", "prod"); b.type = "button"; b.setAttribute("role", "listitem");
+    b.setAttribute("aria-current", String(p.name === state.product));
+    const av = el("span", "avatar", p.name[0].toUpperCase()); av.style.setProperty("--hue", hueOf(p.name)); av.setAttribute("aria-hidden", "true");
+    b.append(av, el("span", "name", p.name));
+    const total = Object.values(p.unread || {}).reduce((a, n) => a + n, 0);
+    if (total) { const u = el("span", "badge", total > 99 ? "99+" : String(total)); u.title = L("ui.unread", { n: total }); u.setAttribute("aria-label", L("ui.unread", { n: total })); b.append(u); }
+    if (p.running.length) { const d = el("span", "pulse"); d.title = L("ui.agentWorking"); b.append(d); }
+    b.onclick = () => selectProduct(p.name);
+    box.append(b);
+  }
+  state.running = new Set(list.flatMap((p) => p.running.map((t) => p.name + "|" + t)));
+  state.unread = new Map(list.flatMap((p) => Object.entries(p.unread || {}).map(([t, n]) => [p.name + "|" + t, n])));
+  const all = [...state.unread.values()].reduce((a, n) => a + n, 0);
+  document.title = (all ? "(" + all + ") " : "") + L("ui.title");
+  renderAgents();
+  if (!state.product && list.length) selectProduct(list[0].name);
+  maybeAutoTour(list.length);
+}
+const skillCounts = new Map();   // agent id -> number of attached skills (filled lazily)
+function renderAgents() {
+  const box = $("agents"); box.replaceChildren();
+  for (const a of AGENTS) {
+    const b = el("button", "agent"); b.type = "button"; b.setAttribute("aria-pressed", String(a.id === state.target)); b.style.setProperty("--hue", a.hue);
+    b.append(el("span", "dotc"), a.name);
+    if (state.running.has(state.product + "|" + a.id)) b.append(el("span", "busy"));
+    const n = state.unread.get(state.product + "|" + a.id);
+    if (n) { const u = el("span", "badge", n > 99 ? "99+" : String(n)); u.setAttribute("aria-label", L("ui.unread", { n })); b.append(u); }
+    b.onclick = () => { state.target = a.id; renderAgents(); refresh(); markViewed(); };
+    box.append(b);
+  }
+  const add = el("button", "agent add", L("ui.agent.add")); add.type = "button"; add.onclick = () => { $("agErr").hidden = true; $("agentDlg").showModal(); $("agId").focus(); }; box.append(add);
+  const cur = AGENTS.find((a) => a.id === state.target) || AGENTS[1];
+  const sub = $("agentSub"); sub.textContent = cur.sub;
+  if (cur.id !== "room" && cur.id !== "lead" && !cur.provider) {
+    const n = skillCounts.get(cur.id);
+    const sk = el("button", "link", L("ui.skills.button", { n: n == null ? "…" : n })); sk.type = "button"; sk.onclick = () => openSkills(cur); sub.append(" ", sk);
+    if (n == null && !skillCounts.has(cur.id + "|asked")) { skillCounts.set(cur.id + "|asked", 1); api("/api/agents/" + encodeURIComponent(cur.id) + "/skills").then((g) => skillCounts.set(cur.id, g.attached.length)).catch(() => skillCounts.set(cur.id, 0)).then(renderAgents); }
+  }
+  if (cur.custom) { const rm = el("button", "link", L("ui.agent.remove")); rm.type = "button"; rm.onclick = () => removeAgent(cur); sub.append(" ", rm); }
+}
+// The open chat counts as read while the tab is visible. Debounced so a burst of messages makes one request.
+let readTimer = null;
+function markViewed() {
+  if (!state.product || state.tab !== "chat" || document.hidden) return;
+  clearTimeout(readTimer);
+  const p = state.product, t = state.target;
+  readTimer = setTimeout(async () => { try { await api(`/api/products/${p}/read/${t}`, { method: "POST" }); loadProducts(); } catch {} }, 350);
+}
+document.addEventListener("visibilitychange", markViewed);
+function selectProduct(name) { state.product = name; $("title").textContent = name; loadProducts(); refresh(); markViewed(); }
+
+document.querySelectorAll(".tab").forEach((b) => b.onclick = () => {
+  state.tab = b.dataset.tab;
+  document.querySelectorAll(".tab").forEach((x) => x.setAttribute("aria-selected", String(x === b)));
+  for (const [k, id] of [["chat", "chatView"], ["board", "boardView"], ["daily", "dailyView"]]) $(id).classList.toggle("on", state.tab === k);
+  $("agents").hidden = $("agentSub").hidden = state.tab !== "chat";
+  refresh(); markViewed();
+});
+function refresh() {
+  if (!state.product) return;
+  if (state.tab === "chat") loadChat(); else if (state.tab === "board") loadBoard(); else loadDaily();
+}
+
+/* ---- chat ---- */
+let aliases = {};   // @mention aliases, fetched from the server so both sides agree
+api("/api/mentions").then((j) => { aliases = j.aliases || {}; }).catch(() => {});
+const agentMeta = (id) => AGENTS.find((a) => a.id === id) || { id, name: id, hue: "#888" };
+const timeFmt = new Intl.DateTimeFormat(LOCALE, { hour: "2-digit", minute: "2-digit", hour12: false });
+const dayFmt = new Intl.DateTimeFormat(LOCALE, { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+function timeTag(ts) {
+  const d = new Date(ts); if (!ts || isNaN(d)) return null;
+  const t = el("time", "ts", timeFmt.format(d)); t.dateTime = d.toISOString(); t.title = d.toLocaleString(LOCALE);
+  return t;
+}
+// A date divider whenever the day changes between consecutive messages.
+function dayDivider(ts) {
+  const d = new Date(ts); if (!ts || isNaN(d)) return;
+  const key = d.toDateString();
+  if (state.lastDay !== key) { state.lastDay = key; $("log").append(el("div", "meta day", dayFmt.format(d))); }
+}
+// In the team room every agent reply carries its sender (name in the agent's colour).
+function addRow(kind, node, ts, agent, via) {
+  const r = el("div", "row r-" + kind); const b = el("div", "bubble"); r.dataset.agent = agent || "";
+  if (agent && agent !== "system") { const m = agentMeta(agent); const w = el("div", "who", m.name); w.style.color = m.hue; b.append(w); }
+  b.append(node);
+  const tm = timeTag(ts); if (tm) { if (via) tm.append(L("ui.via.telegram")); b.append(tm); }
+  r.append(b); $("log").append(r); return r;
+}
+function renderEntry(en) {
+  const log = $("log");
+  // Live user messages arrive as events: {kind:"user"}. Stored ones are {role:"user"}.
+  if (en.ev && en.ev.kind === "user") en = { role: "user", text: en.ev.text, ts: en.ts, via: en.ev.via };
+  const ev = en.role === "user" ? null : (en.ev || en);
+  const ag = en.agent || "";
+  const who = ag && ag !== "system" ? agentMeta(ag).name + ": " : "";
+  if (en.ts && !(ev && ev.kind === "state")) dayDivider(en.ts);
+  if (en.role === "user") { state.toolBoxes.clear(); const t = document.createElement("span"); t.textContent = en.text; return addRow("user", t, en.ts, "", en.via); }
+  if (ev.kind === "text") { state.toolBoxes.delete(ag); return addRow("agent", markdown(ev.text), en.ts, ag); }
+  if (ev.kind === "tool") {
+    let box = state.toolBoxes.get(ag);
+    if (!box) {
+      box = el("details", "tools"); const s = el("summary"); box.append(s); box._n = 0; box._s = s; log.append(box); state.toolBoxes.set(ag, box);
+    }
+    box._n++; box._s.textContent = who + L("ui.tools", { n: box._n });
+    return box.append(el("div", null, ev.name + (ev.detail ? "  " + ev.detail : "")));
+  }
+  state.toolBoxes.delete(ag);
+  if (ev.kind === "result") {
+    if (ev.denials && ev.denials.length) log.append(el("div", "banner warn", who + L("ui.denied", { list: ev.denials.join(" | ") })));
+    if (!ev.ok) log.append(el("div", "banner bad", who + L("ui.run.error") + (ev.text ? ": " + ev.text : "")));
+    const u = usageFooter(ev);
+    if (u) {
+      // Attach to this sender's last reply bubble; if the run produced no text, show it on its own.
+      const last = [...log.children].reverse().find((n) => n.classList && n.classList.contains("row") && n.dataset.agent === ag);
+      if (last && last.classList.contains("r-agent")) last.querySelector(".bubble").append(u); else log.append(u);
+    }
+  } else if (ev.kind === "error") log.append(el("div", "banner bad", who + ev.text));
+  else if (ev.kind === "notice") log.append(el("div", "banner warn", ev.text));
+}
+const nf = new Intl.NumberFormat(LOCALE);
+const compact = (n) => (n >= 1e6 ? (n / 1e6).toFixed(1) + "M" : n >= 1e3 ? (n / 1e3).toFixed(1) + "K" : String(n));
+function usageFooter(ev) {
+  if (ev.cost == null && !ev.tokens) return null;
+  const d = el("div", "usage");
+  const t = ev.tokens;
+  if (t) {
+    const fresh = t.input + t.cacheCreate;
+    const add = (label, v, tip) => { const s = el("span"); s.title = tip; s.append(label + " ", el("b", null, compact(v))); d.append(s); };
+    add(L("ui.usage.input"), fresh, L("ui.usage.input.t", { fresh: nf.format(t.input), created: nf.format(t.cacheCreate) }));
+    add(L("ui.usage.cache"), t.cacheRead, L("ui.usage.cache.t", { n: nf.format(t.cacheRead) }));
+    add(L("ui.usage.output"), t.output, L("ui.usage.output.t", { n: nf.format(t.output) }));
+  }
+  if (t && t.input + t.cacheCreate + t.cacheRead > 150000) {
+    const w = el("span", null, L("ui.usage.long")); w.style.color = "var(--warn)"; w.style.flexBasis = "100%"; d.append(w);
+  }
+  if (ev.cost != null) {
+    const s = el("span"); s.title = L("ui.usage.cost.t");
+    s.append(L("ui.usage.cost"), el("b", null, "≈$" + Number(ev.cost).toFixed(3))); d.append(s);
+  }
+  return d;
+}
+function scrollEnd() { const l = $("log"); l.scrollTop = l.scrollHeight; }
+function emptyState() {
+  const a = AGENTS.find((x) => x.id === state.target);
+  const e = el("div", "empty"); e.id = "emptyState";
+  const room = state.target === "room";
+  e.append(el("div", "big", room ? "👥" : "💬"), el("h3", null, room ? L("ui.empty.room", { product: state.product }) : L("ui.empty.new", { name: a.name })), el("div", null, a.sub));
+  const s = el("div", "suggest");
+  const qs = L(room ? "ui.suggest.room" : "ui.suggest").split("|");
+  for (const q of qs) { const b = el("button", null, q); b.type = "button"; b.onclick = () => { if (room) { $("input").value = q + " "; $("input").focus(); updateComposer(); } else send(q); }; s.append(b); }
+  e.append(s); return e;
+}
+function runningNames() {
+  if (state.target === "room") return [...(state.roomAgents.get(state.product) || [])].map((id) => agentMeta(id).name);
+  return state.running.has(state.product + "|" + state.target) ? [agentMeta(state.target).name] : [];
+}
+function setWorking(on) {
+  const old = $("working"); if (old) old.remove();
+  const names = runningNames();
+  if (on && names.length) {
+    const w = el("div", "working"); w.id = "working"; const d = el("span", "dots"); d.append(el("b"), el("b"), el("b"));
+    w.append(d, el("span", null, L(names.length > 1 ? "ui.working.many" : "ui.working.one", { names: names.join(", ") }))); $("log").append(w); scrollEnd();
+  }
+  // In the room you can keep writing to other agents while some are still answering.
+  $("send").disabled = on && state.target !== "room"; $("stop").hidden = !on;
+}
+// Who would get the message, from @mentions typed so far (same rules as the server).
+function mentionedAgents(text) {
+  const re = /(^|[\s("'“,.;:!?-])@([A-Za-z\u0590-\u05FF][A-Za-z0-9\u0590-\u05FF_-]*)/g; const out = []; let m;
+  while ((m = re.exec(text))) { const id = aliases[m[2].toLowerCase()]; if (id && !out.includes(id)) out.push(id); }
+  return out.length ? out : ["lead"];
+}
+function updateComposer() {
+  const room = state.target === "room";
+  $("mentionBar").hidden = !room; $("toHint").hidden = !room; $("reset").hidden = room;
+  $("input").placeholder = L(room ? "ui.input.placeholder.room" : "ui.input.placeholder");
+  if (room) { const ids = mentionedAgents($("input").value); $("toHint").textContent = L("ui.to", { names: ids.map((i) => agentMeta(i).name).join(", ") }); }
+}
+function buildMentionBar() {
+  const bar = $("mentionBar"); bar.replaceChildren(el("span", null, L("ui.tag")));
+  for (const a of AGENTS.filter((x) => x.id !== "room")) {
+    const b = el("button", "mchip", "@" + a.name); b.type = "button"; b.style.setProperty("--hue", a.hue);
+    b.onclick = () => { const i = $("input"); const sep = i.value && !/\s$/.test(i.value) ? " " : ""; i.value += sep + "@" + a.id + " "; i.focus(); autosize(); updateComposer(); };
+    bar.append(b);
+  }
+}
+async function loadChat() {
+  const log = $("log"); log.replaceChildren(); state.toolBoxes.clear(); state.lastDay = null; updateComposer();
+  for (let i = 0; i < 3; i++) log.append(el("div", "skeleton"));
+  try {
+    const { entries, running, runningAgents } = await api(`/api/products/${state.product}/chat/${state.target}`);
+    if (state.target === "room") state.roomAgents.set(state.product, new Set(runningAgents || []));
+    log.replaceChildren();
+    if (!entries.length) log.append(emptyState());
+    entries.forEach(renderEntry); setWorking(running); scrollEnd();
+  } catch (e) { log.replaceChildren(el("div", "banner bad", L("ui.load.fail", { err: e.message }))); }
+}
+async function send(text) {
+  text = String(text).trim(); if (!text || !state.product) return;
+  try {
+    await api(`/api/products/${state.product}/chat/${state.target}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text }) });
+    $("input").value = ""; autosize(); updateComposer();
+  } catch (e) { $("log").append(el("div", "banner bad", L("ui.send.fail", { err: e.message }))); scrollEnd(); }
+}
+const autosize = () => { const t = $("input"); t.style.height = "auto"; t.style.height = Math.min(t.scrollHeight, 200) + "px"; };
+$("input").addEventListener("input", () => { autosize(); updateComposer(); });
+$("form").onsubmit = (e) => { e.preventDefault(); send($("input").value); };
+$("input").addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); send($("input").value); } });
+document.querySelectorAll("[data-q-key]").forEach((b) => b.onclick = () => { const q = L(b.dataset.qKey); send(state.target === "room" ? "@lead " + q : q); });
+$("stop").onclick = () => api(`/api/products/${state.product}/stop/${state.target}`, { method: "POST" }).catch(() => {});
+$("reset").onclick = async () => {
+  if (!state.product || !confirm(L("ui.reset.confirm"))) return;
+  try { await api(`/api/products/${state.product}/reset/${state.target}`, { method: "POST" }); state.toolBoxes.clear(); $("log").append(el("div", "meta", L("ui.reset.divider"))); scrollEnd(); } catch (e) { alert(e.message); }
+};
+/* ---- board ---- */
+const COLS = ["todo", "doing", "blocked", "review", "done"].map((k) => [k, L("ui.board." + k)]);
+async function loadBoard() {
+  const v = $("boardView"); v.replaceChildren(el("div", "skeleton"), el("div", "skeleton"));
+  let d; try { d = await api(`/api/products/${state.product}/board`); } catch (e) { return v.replaceChildren(el("div", "banner bad", e.message)); }
+  v.replaceChildren();
+  const mdBox = (t) => { const b = el("div", "md"); b.append(markdown(t || "—")); return b; };
+  const st = el("div", "card"); st.append(el("h3", null, L("ui.board.status")), mdBox(d.status)); v.append(st);
+  const hdr = d.board.header.map((h) => h.toLowerCase());
+  const iS = hdr.findIndex((h) => /status|סטטוס/.test(h)), iT = hdr.findIndex((h) => /task|משימה/.test(h)), iO = hdr.findIndex((h) => /owner|אחראי/.test(h)), iI = hdr.findIndex((h) => /^id$/.test(h)), iN = hdr.findIndex((h) => /notes|הערות/.test(h));
+  const bt = el("div", "card"); bt.append(el("h3", null, L("ui.board.tasks")));
+  if (!d.board.rows.length) { const e = el("div", "empty"); e.append(el("div", "big", "📋"), el("h3", null, L("ui.board.empty")), el("div", null, L("ui.board.empty.sub"))); bt.append(e); }
+  else {
+    const k = el("div", "kanban");
+    for (const [key, label] of COLS) {
+      const rows = d.board.rows.filter((r) => (r[iS] || "").toLowerCase() === key);
+      const col = el("div", "col"); col.dataset.s = key; const h = el("h4", null, label); h.append(el("span", null, String(rows.length))); col.append(h);
+      for (const r of rows) {
+        const t = el("div", "task"); t.append(el("div", null, (iI >= 0 && r[iI] ? r[iI] + " · " : "") + (r[iT] || "")));
+        const meta = el("div", "t-meta"); if (iO >= 0 && r[iO]) meta.append(el("span", null, "👤 " + r[iO])); if (iN >= 0 && r[iN]) meta.append(el("span", null, r[iN])); if (meta.childNodes.length) t.append(meta);
+        col.append(t);
+      }
+      k.append(col);
+    }
+    bt.append(k);
+  }
+  v.append(bt);
+  const cx = el("div", "card"); cx.append(el("h3", null, L("ui.board.context")), mdBox(d.context)); v.append(cx);
+}
+async function loadDaily() {
+  const v = $("dailyView"); v.replaceChildren(el("div", "skeleton"));
+  let d; try { d = await api(`/api/products/${state.product}/board`); } catch (e) { return v.replaceChildren(el("div", "banner bad", e.message)); }
+  v.replaceChildren();
+  if (!d.dates.length) { const e = el("div", "empty"); e.append(el("div", "big", "🗓️"), el("h3", null, L("ui.daily.empty")), el("div", null, L("ui.daily.empty.sub"))); return v.append(e); }
+  const sel = el("select", "pick"); sel.setAttribute("aria-label", L("ui.daily.date")); d.dates.forEach((x) => sel.append(new Option(x, x)));
+  const card = el("div", "card md"); v.append(sel, card);
+  const show = async () => { try { card.replaceChildren(markdown((await api(`/api/products/${state.product}/daily/${sel.value}`)).text || "—")); } catch (e) { card.textContent = e.message; } };
+  sel.onchange = show; show();
+}
+
+/* ---- live events ---- */
+function chip(id, cls, text) { const c = $(id); c.className = "chip " + cls; c.lastElementChild.textContent = text; }
+/* ---- alerts: browser notification and a short beep when an agent finishes in a chat you are not looking at ---- */
+const prefs = { notify: localStorage.getItem("pref.notify") === "1", sound: localStorage.getItem("pref.sound") === "1" };
+let audioCtx = null;
+function beep() {
+  try {
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === "suspended") audioCtx.resume();
+    const o = audioCtx.createOscillator(), g = audioCtx.createGain(), t = audioCtx.currentTime;
+    o.type = "sine"; o.frequency.setValueAtTime(880, t); o.frequency.setValueAtTime(1175, t + 0.12);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.15, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.32);
+    o.connect(g).connect(audioCtx.destination); o.start(t); o.stop(t + 0.34);
+  } catch {}
+}
+function paintPrefs() {
+  const perm = "Notification" in window ? Notification.permission : "unsupported";
+  const n = $("notifyChip");
+  n.setAttribute("aria-pressed", String(prefs.notify && perm === "granted"));
+  if (perm === "unsupported") chip("notifyChip", "warn", L("ui.notify.unsupported"));
+  else if (perm === "denied") { chip("notifyChip", "bad", L("ui.notify.blocked")); n.title = L("ui.notify.blocked.title"); }
+  else if (prefs.notify && perm === "granted") chip("notifyChip", "ok", L("ui.notify.on"));
+  else chip("notifyChip", "", L("ui.notify.off"));
+  $("soundChip").setAttribute("aria-pressed", String(prefs.sound));
+  chip("soundChip", prefs.sound ? "ok" : "", L(prefs.sound ? "ui.sound.on" : "ui.sound.off"));
+}
+$("notifyChip").onclick = async () => {
+  if (!("Notification" in window)) return alert(L("ui.notify.alert.unsupported"));
+  if (prefs.notify && Notification.permission === "granted") prefs.notify = false;
+  else {
+    const p = Notification.permission === "granted" ? "granted" : await Notification.requestPermission();
+    if (p !== "granted") { paintPrefs(); return alert(L("ui.notify.alert.denied")); }
+    prefs.notify = true;
+    try { new Notification(L("ui.notify.test.title"), { body: L("ui.notify.test.body"), tag: "test" }); } catch {}
+  }
+  localStorage.setItem("pref.notify", prefs.notify ? "1" : "0"); paintPrefs();
+};
+$("soundChip").onclick = () => {
+  prefs.sound = !prefs.sound; localStorage.setItem("pref.sound", prefs.sound ? "1" : "0");
+  if (prefs.sound) beep(); // also unlocks audio, which needs a click
+  paintPrefs();
+};
+const lastText = new Map();
+const clip = (s, n = 140) => { s = String(s || "").replace(/[*_`#>]+/g, "").replace(/\s+/g, " ").trim(); return s.length > n ? s.slice(0, n - 1) + "…" : s; };
+function alertNew(product, target, agent, text, failed) {
+  const who = (AGENTS.find((a) => a.id === (target === "room" && agent ? agent : target)) || {}).name || target;
+  if (prefs.sound) beep();
+  if (prefs.notify && "Notification" in window && Notification.permission === "granted") {
+    try {
+      const n = new Notification(product + " · " + who + (failed ? L("ui.notify.failedTag") : ""), { body: clip(text) || L("ui.notify.finished"), tag: product + "|" + target, dir: DIRN, lang: LANG });
+      n.onclick = () => { window.focus(); state.target = target; if (state.product !== product) selectProduct(product); else { renderAgents(); refresh(); markViewed(); } n.close(); };
+    } catch {}
+  }
+}
+paintPrefs();
+$("restartChip").onclick = async () => {
+  const label = (k) => { const [p, tg] = k.split("|"); const room = tg.startsWith("room:"), id = room ? tg.slice(5) : tg; return p + " · " + ((AGENTS.find((a) => a.id === id) || {}).name || id) + (room ? L("ui.roomTag") : ""); };
+  if (!confirm(L("ui.restart.confirm"))) return;
+  let r;
+  try { r = await fetch("/api/restart", { method: "POST" }); } catch { return alert(L("ui.restart.offline")); }
+  if (r.status === 409) { const j = await r.json().catch(() => ({})); return alert(L("ui.restart.busy", { list: (j.running || []).map(label).join("\n") })); }
+  if (!r.ok) return alert(L("ui.restart.fail"));
+  chip("restartChip", "warn", L("ui.restart.progress")); $("restartChip").disabled = true;
+  const t0 = Date.now();
+  const wait = async () => {
+    try { const ok = await fetch("/api/products", { cache: "no-store" }); if (ok.ok && Date.now() - t0 > 800) return location.reload(); } catch {}
+    if (Date.now() - t0 > 40000) { $("restartChip").disabled = false; chip("restartChip", "bad", L("ui.restart.timeout")); return; }
+    setTimeout(wait, 600);
+  };
+  setTimeout(wait, 600);
+};
+function connect() {
+  const es = new EventSource("/api/events");
+  es.onopen = () => chip("connChip", "ok", L("ui.conn.ok"));
+  es.onerror = () => chip("connChip", "bad", L("ui.conn.bad"));
+  es.onmessage = (m) => {
+    const { product, target, ev, ts, agent } = JSON.parse(m.data);
+    const key = product + "|" + target; const here = product === state.product && target === state.target;
+    if (ev.kind === "state") {
+      if (target === "room") {
+        let s = state.roomAgents.get(product); if (!s) { s = new Set(); state.roomAgents.set(product, s); }
+        ev.running ? s.add(agent) : s.delete(agent);
+        s.size ? state.running.add(key) : state.running.delete(key);
+      } else ev.running ? state.running.add(key) : state.running.delete(key);
+      loadProducts();
+      if (here && state.tab === "chat") setWorking(state.running.has(key));
+      if (!ev.running && product === state.product && state.tab !== "chat") refresh();
+      return;
+    }
+    if (here && state.tab === "chat") {
+      const first = $("emptyState"); if (first) first.remove();
+      const w = $("working"); if (w) w.remove(); renderEntry({ ev, ts, agent }); if (state.running.has(key)) setWorking(true); scrollEnd();
+    }
+    if (ev.kind === "text") lastText.set(key, ev.text);
+    if (ev.kind === "result" || ev.kind === "error") {
+      const viewing = here && state.tab === "chat" && !document.hidden;
+      if (!viewing) alertNew(product, target, agent, ev.kind === "error" ? ev.text : lastText.get(key), ev.kind === "error");
+      lastText.delete(key);
+    }
+    if (ev.kind === "text" || ev.kind === "error") { if (here && state.tab === "chat" && !document.hidden) markViewed(); else loadProducts(); }
+  };
+}async function loadTelegram() {
+  try { const tg = await api("/api/telegram"); tg.configured ? chip("tgChip", "ok", L("ui.tg.on")) : chip("tgChip", "warn", L("ui.tg.off")); $("tgChip").title = L(tg.configured ? "ui.tg.on.title" : "ui.tg.off.title"); }
+  catch { chip("tgChip", "warn", L("ui.tg")); }
+}
+$("tgChip").setAttribute("role", "button"); $("tgChip").tabIndex = 0; $("tgChip").style.cursor = "pointer";
+/* ---- Telegram settings: connect a bot, choose what it does, disconnect ---- */
+let tgTimer = null;
+const tgMsg = (id, text) => { const b = $(id); b.textContent = text || ""; b.hidden = !text; };
+const tgView = (which) => ["tgConnect", "tgPair", "tgDone"].forEach((id) => { $(id).hidden = id !== which; });
+function tgRender(s) {
+  const p = s.pairing, env = s.source === "env";
+  $("tgEnv").hidden = !env;
+  if (p && p.status === "waiting") {
+    tgView("tgPair"); tgMsg("tgErr", "");
+    $("tgPairText").textContent = L("ui.tgd.pair.text", { bot: p.bot }); $("tgCode").textContent = "/pair " + p.code;
+    const safe = /^\w{3,64}$/.test(p.bot) && /^\d{6}$/.test(p.code);
+    $("tgLink").textContent = safe ? "t.me/" + p.bot + "?start=" + p.code : ""; if (safe) $("tgLink").href = "https://t.me/" + p.bot + "?start=" + p.code; else $("tgLink").removeAttribute("href");
+    $("tgWait").textContent = L("ui.tgd.pair.waiting", { min: Math.max(1, Math.ceil((p.expiresAt - Date.now()) / 60000)) });
+  } else if (s.configured) {
+    tgView("tgDone");
+    $("tgBotLine").textContent = s.bot ? L("ui.tgd.connected", { bot: s.bot }) : L("ui.tg.on");
+    $("tgChatLine").textContent = s.chat ? L("ui.tgd.chat", { chat: s.chat }) : "";
+    if (!$("tgDone").dataset.dirty) { $("tgNotify").value = s.notify || "always"; $("tgSummary").checked = !!s.includeSummary; $("tgAccept").checked = !!s.accept; }
+    for (const id of ["tgNotify", "tgSummary", "tgAccept", "tgSave", "tgOff"]) $(id).disabled = env;
+  } else {
+    tgView("tgConnect");
+    if (p && p.status === "expired") tgMsg("tgErr", L("ui.tgd.pair.expired"));
+    else if (p && p.error === "tg_webhook") tgMsg("tgErr", L("ui.tgd.pair.webhook"));
+  }
+}
+async function tgRefresh() { try { tgRender(await api("/api/telegram")); loadTelegram(); } catch (e) { tgMsg("tgErr", errText(e)); } }
+async function openTelegram() {
+  tgMsg("tgErr", ""); tgMsg("tgOk", ""); delete $("tgDone").dataset.dirty; $("tgToken").value = "";
+  await tgRefresh(); $("tgDlg").showModal();
+  clearInterval(tgTimer); tgTimer = setInterval(tgRefresh, 2000);
+}
+$("tgDlg").addEventListener("close", () => { clearInterval(tgTimer); tgTimer = null; $("tgToken").value = ""; });
+$("tgClose").onclick = () => $("tgDlg").close();
+$("tgChip").onclick = openTelegram; $("tgChip").onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openTelegram(); } };
+$("tgDone").addEventListener("input", () => { $("tgDone").dataset.dirty = "1"; });
+$("tgForm").addEventListener("submit", async (e) => {
+  e.preventDefault(); tgMsg("tgErr", ""); $("tgGo").disabled = true;
+  try { const s = await api("/api/telegram/connect", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ token: $("tgToken").value.trim() }) }); $("tgToken").value = ""; tgRender(s); }
+  catch (ex) { tgMsg("tgErr", errText(ex)); }
+  finally { $("tgGo").disabled = false; }
+});
+$("tgCancel").onclick = async () => { try { tgRender(await api("/api/telegram/cancel", { method: "POST" })); } catch (e) { tgMsg("tgErr", errText(e)); } };
+$("tgSave").onclick = async () => {
+  tgMsg("tgErr", ""); tgMsg("tgOk", "");
+  try { const s = await api("/api/telegram/settings", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ notify: $("tgNotify").value, includeSummary: $("tgSummary").checked, accept: $("tgAccept").checked }) }); delete $("tgDone").dataset.dirty; tgRender(s); loadTelegram(); tgMsg("tgOk", L("ui.tgd.saved")); }
+  catch (e) { tgMsg("tgErr", errText(e)); }
+};
+$("tgTest").onclick = async () => { tgMsg("tgErr", ""); tgMsg("tgOk", ""); try { await api("/api/telegram/test", { method: "POST" }); tgMsg("tgOk", L("ui.tgd.test.sent")); } catch (e) { tgMsg("tgErr", L("ui.tg.fail", { err: errText(e) })); } };
+$("tgOff").onclick = async () => {
+  if (!confirm(L("ui.tgd.disconnect.confirm"))) return;
+  try { tgRender(await api("/api/telegram", { method: "DELETE" })); loadTelegram(); } catch (e) { tgMsg("tgErr", errText(e)); }
+};
+const paintTheme = () => { const dark = document.documentElement.dataset.theme === "dark"; $("themeBtn").textContent = dark ? "☀️" : "🌙"; $("themeBtn").title = L(dark ? "ui.theme.light" : "ui.theme.dark"); };
+$("themeBtn").onclick = () => { window.__setTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark"); paintTheme(); };
+new MutationObserver(paintTheme).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] }); paintTheme();
+/* ---- add project ---- */
+const dlg = $("addDlg");
+$("addBtn").onclick = () => { $("addErr").hidden = true; dlg.showModal(); $("addName").focus(); };
+$("addCancel").onclick = () => dlg.close();
+$("addForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const btn = $("addSubmit"), err = $("addErr");
+  err.hidden = true; btn.disabled = true;
+  const name = $("addName").value.trim(), codePath = $("addPath").value.trim();
+  try {
+    const r = await api("/api/products", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name, codePath }) });
+    dlg.close(); $("addName").value = ""; $("addPath").value = "";
+    state.target = "lead"; selectProduct(r.name);
+    if ($("addFill").checked && r.codePath) {
+      await api(`/api/products/${r.name}/chat/lead`, { method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ text: L("ui.add.prompt") }) }).catch(() => {});
+    }
+  } catch (ex) { err.textContent = errText(ex); err.hidden = false; $("addName").focus(); }
+  finally { btn.disabled = false; }
+});
+
+/* ---- add / remove an agent, switch language ---- */
+async function refreshAgents() {
+  CUSTOM_AGENTS = (await api("/api/agents")).agents; AGENTS = buildAgents();
+  try { aliases = (await api("/api/mentions")).aliases || {}; } catch {}
+  buildMentionBar(); renderAgents(); updateComposer();
+}
+function agProvChanged() {
+  const v = $("agProv").value, isApi = v !== "claude", P = PROV_PRESETS[v];
+  $("agApi").hidden = !isApi; $("agLevelRow").hidden = isApi;
+  $("agInstrHint").textContent = L(isApi ? "ui.prov.instr.hint" : "ui.agent.instr.hint");
+  if (!isApi) return;
+  $("agBaseRow").hidden = !(v === "local" || v === "custom"); $("agKeyRow").hidden = v === "local";
+  $("agBase").value = P.base; $("agKeyEnv").value = P.key;
+  $("agNote").textContent = v === "custom" ? L("ui.prov.note.custom") : P.cloud ? L("ui.prov.note.cloud", { provider: P.cloud }) : L("ui.prov.note.local");
+  $("agSlow").hidden = v !== "local";
+  $("agTestMsg").textContent = ""; $("agModels").replaceChildren();
+}
+$("agProv").addEventListener("change", agProvChanged);
+$("agTest").onclick = async () => {
+  const msg = $("agTestMsg"); msg.textContent = "…"; msg.style.color = "";
+  const v = $("agProv").value;
+  try {
+    const r = await api("/api/providers/test", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ provider: { preset: v, baseUrl: $("agBase").value.trim() || undefined, model: $("agModel").value.trim() || undefined, keyEnv: v === "local" ? "" : $("agKeyEnv").value.trim() } }) });
+    $("agModels").replaceChildren(...r.models.map((m) => { const o = document.createElement("option"); o.value = m; return o; }));
+    msg.textContent = r.models.length ? (r.modelFound === false && $("agModel").value ? L("ui.prov.test.nomodel", { model: $("agModel").value }) : L("ui.prov.test.ok", { n: r.models.length })) : L("ui.prov.test.ok0");
+  } catch (e) { msg.style.color = "var(--bad)"; msg.textContent = e.code === "prov_no_key" ? L("ui.prov.test.nokey", { env: e.message }) : errText(e); }
+};
+$("agCancel").onclick = () => $("agentDlg").close();
+$("agentForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const btn = $("agSubmit"), err = $("agErr"); err.hidden = true; btn.disabled = true;
+  const pv = $("agProv").value;
+  const body = { id: $("agId").value.trim(), name: $("agName").value.trim(), description: $("agDesc").value.trim(), instructions: $("agInstr").value };
+  if (pv === "claude") body.preset = $("agPreset").value;
+  else body.provider = { preset: pv, model: $("agModel").value.trim(), access: $("agAccess").value, ...(pv === "local" || pv === "custom" ? { baseUrl: $("agBase").value.trim() } : {}), keyEnv: pv === "local" ? "" : $("agKeyEnv").value.trim() };
+  try {
+    const r = await api("/api/agents", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    $("agentDlg").close(); for (const id of ["agId", "agName", "agDesc", "agInstr", "agModel"]) $(id).value = ""; $("agProv").value = "claude"; agProvChanged();
+    await refreshAgents(); state.target = r.agent.id; renderAgents(); refresh(); markViewed();
+  } catch (ex) { err.textContent = errText(ex); err.hidden = false; $("agId").focus(); }
+  finally { btn.disabled = false; }
+});
+async function removeAgent(a) {
+  if (!confirm(L("ui.agent.remove.confirm", { name: a.name }))) return;
+  try { await api("/api/agents/" + encodeURIComponent(a.id), { method: "DELETE" }); state.target = "lead"; await refreshAgents(); refresh(); }
+  catch (e) { alert(errText(e)); }
+}
+/* ---- skills: attach your skills to an agent, create and delete your own ---- */
+let skillCtx = null;   // { agent, attached: Set }
+const skMsg = (id, text) => { const b = $(id); b.textContent = text || ""; b.hidden = !text; };
+function skRow(s, ro, checked) {
+  const row = el("label", "sk" + (ro ? " ro" : ""));
+  const cb = document.createElement("input"); cb.type = "checkbox"; cb.value = s.id; cb.checked = !!checked; cb.disabled = ro || !skillCtx.editable;
+  const txt = el("span"); const b = el("b", null, s.id); txt.append(b);
+  if (s.managed) txt.append(el("span", "tag", L("ui.skills.managed")));
+  txt.append(el("small", null, s.description));
+  row.append(cb, txt);
+  if (s.managed && !ro) { const del = el("button", "link", L("ui.skills.delete")); del.type = "button"; del.onclick = (e) => { e.preventDefault(); deleteSkill(s); }; txt.append(del); }
+  return row;
+}
+async function loadSkillList() {
+  const [all, mine] = await Promise.all([
+    api("/api/skills"),
+    api("/api/agents/" + encodeURIComponent(skillCtx.agent.id) + "/skills").catch(() => null),
+  ]);
+  skillCtx.editable = !!mine;
+  if (mine && !skillCtx.touched) skillCtx.attached = new Set(mine.attached);
+  const own = all.skills.filter((s) => s.source === "user"), plug = all.skills.filter((s) => s.source === "plugin");
+  const list = $("skList"); list.replaceChildren();
+  if (!own.length) list.append(el("p", "note", L("ui.skills.none")));
+  for (const s of own) list.append(skRow(s, false, skillCtx.attached.has(s.id)));
+  for (const id of skillCtx.attached) if (!own.some((s) => s.id === id)) list.append(skRow({ id, description: "" }, false, true));   // attached but no longer installed: shown so it can be removed
+  list.querySelectorAll("input").forEach((cb) => cb.addEventListener("change", () => { skillCtx.touched = true; cb.checked ? skillCtx.attached.add(cb.value) : skillCtx.attached.delete(cb.value); }));
+  $("skPluginSum").textContent = L("ui.skills.plugin", { n: plug.length });
+  const pl = $("skPluginList"); pl.replaceChildren(); for (const s of plug) pl.append(skRow(s, true, false));
+  $("skPlugin").hidden = !plug.length; $("skSave").disabled = !skillCtx.editable;
+  if (!skillCtx.editable) skMsg("skErr", L("ui.skills.noFile"));
+}
+async function openSkills(agent) {
+  skillCtx = { agent, attached: new Set(), touched: false, editable: true };
+  $("skTitle").textContent = L("ui.skills.title", { name: agent.name });
+  skMsg("skErr", ""); skMsg("skOk", ""); $("skForm").hidden = true;
+  try { await loadSkillList(); } catch (e) { skMsg("skErr", errText(e)); }
+  $("skillDlg").showModal();
+}
+async function deleteSkill(s) {
+  if (!confirm(L("ui.skills.delete.confirm", { id: s.id }))) return;
+  try { await api("/api/skills/" + encodeURIComponent(s.id), { method: "DELETE" }); skillCtx.attached.delete(s.id); skMsg("skErr", ""); await loadSkillList(); }
+  catch (e) { skMsg("skErr", errText(e)); }
+}
+$("skNewBtn").onclick = () => { $("skForm").hidden = !$("skForm").hidden; if (!$("skForm").hidden) $("skId").focus(); };
+$("skForm").addEventListener("submit", async (e) => {
+  e.preventDefault(); skMsg("skErr", ""); skMsg("skOk", ""); $("skCreate").disabled = true;
+  try {
+    const r = await api("/api/skills", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: $("skId").value.trim(), description: $("skDesc").value.trim(), instructions: $("skInstr").value }) });
+    for (const id of ["skId", "skDesc", "skInstr"]) $(id).value = "";
+    $("skForm").hidden = true; skillCtx.attached.add(r.skill.id); skillCtx.touched = true; await loadSkillList();
+  } catch (ex) { skMsg("skErr", errText(ex)); }
+  finally { $("skCreate").disabled = false; }
+});
+$("skSave").onclick = async () => {
+  skMsg("skErr", ""); skMsg("skOk", "");
+  try {
+    const r = await api("/api/agents/" + encodeURIComponent(skillCtx.agent.id) + "/skills", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ skills: [...skillCtx.attached] }) });
+    skillCounts.set(skillCtx.agent.id, r.attached.length); skillCtx.touched = false; skMsg("skOk", L("ui.skills.saved")); renderAgents();
+  } catch (e) { skMsg("skErr", errText(e)); }
+};
+$("skClose").onclick = () => $("skillDlg").close();
+
+/* ---- first-run tutorial (also opened any time with the ? button) ---- */
+const TOUR_STEPS = ["s0", "s1", "s2", "s3", "s4", "s5"];
+let tourN = 0, tourInfo = null, tourAuto = false;
+async function tourLoad(fresh) { try { tourInfo = await api("/api/setup" + (fresh ? "?fresh=1" : "")); } catch { tourInfo = null; } }
+function chk(state, text, btn) {
+  const row = el("div", "chk " + state); row.append(el("span", "ic", state === "ok" ? "✓" : state === "bad" ? "✗" : state === "warn" ? "!" : "…"), el("span", "tx", text));
+  if (btn) { const b = el("button", "btn", btn.label); b.type = "button"; b.onclick = btn.onclick; row.append(b); }
+  return row;
+}
+function tourPara(box, text) { for (const line of text.split("\n")) box.append(el("p", line.startsWith("•") ? "b" : null, line)); }
+async function tourRender() {
+  const id = TOUR_STEPS[tourN], body = $("tourBody"), checks = $("tourChecks"); body.replaceChildren(); checks.replaceChildren(); tourMsgSet("");
+  $("tourStep").textContent = L("ui.tour.step", { n: tourN + 1, total: TOUR_STEPS.length });
+  $("tourTitle").textContent = L("ui.tour." + id + ".title");
+  tourPara(body, L("ui.tour." + id + ".body", { workspace: tourInfo ? tourInfo.workspace : "…" }));
+  $("tourBack").style.visibility = tourN === 0 ? "hidden" : "visible";
+  $("tourNext").textContent = L(tourN === TOUR_STEPS.length - 1 ? "ui.tour.finish" : "ui.tour.next");
+  if (id === "s1" || id === "s2") await tourLoad(false);
+  const s = tourInfo; if (!s) return;
+  if (id === "s1") {
+    checks.append(chk(s.nodeOk ? "ok" : "bad", L(s.nodeOk ? "ui.tour.chk.node" : "ui.tour.chk.node.bad", { v: s.node })));
+    if (!s.claude.found) checks.append(chk("bad", L("ui.tour.chk.claude.bad")));
+    else {
+      checks.append(chk("ok", L("ui.tour.chk.claude", { v: s.claude.version || "?" })));
+      if (s.claude.loggedIn === true) checks.append(chk("ok", L("ui.tour.chk.login", { method: s.claude.method || "claude" })));
+      else checks.append(chk(s.claude.loggedIn === false ? "bad" : "warn", L(s.claude.loggedIn === false ? "ui.tour.chk.login.bad" : "ui.tour.chk.login.unknown")));
+    }
+    if (s.apiKeyInEnv) checks.append(chk("warn", L("ui.tour.chk.apikey")));
+    const d = s.defaults;
+    if (!d.available) checks.append(chk("warn", L("ui.tour.chk.nodefaults")));
+    else {
+      const full = d.agents.present === d.agents.total && d.skills.present === d.skills.total;
+      checks.append(chk(d.agents.present === d.agents.total ? "ok" : "warn", L("ui.tour.chk.agents", { n: d.agents.present, total: d.agents.total })));
+      checks.append(chk(d.skills.present === d.skills.total ? "ok" : "warn", L("ui.tour.chk.skills", { n: d.skills.present, total: d.skills.total }),
+        full ? null : { label: L("ui.tour.install"), onclick: async () => { try { await api("/api/setup/install-defaults", { method: "POST" }); await refreshAgents().catch(() => {}); await tourRender(); tourMsgSet(L("ui.tour.install.done")); } catch (e) { tourMsgSet(errText(e)); } } }));
+    }
+    const re = el("button", "btn", L("ui.tour.recheck")); re.type = "button"; re.onclick = async () => { await tourLoad(true); await tourRender(); }; checks.append(re);
+  } else if (id === "s2") {
+    checks.append(chk(s.projects > 0 ? "ok" : "warn", s.projects > 0 ? L("ui.tour.chk.projects", { n: s.projects }) : L("ui.tour.chk.projects.none"), { label: L("ui.tour.addproject"), onclick: () => $("addBtn").click() }));
+  } else if (id === "s4") {
+    const row = el("div", "actions");
+    const t = el("button", "btn", L("ui.tour.open.telegram")); t.type = "button"; t.onclick = () => openTelegram();
+    const a = el("button", "btn", L("ui.tour.open.agent")); a.type = "button"; a.onclick = () => { $("agErr").hidden = true; $("agentDlg").showModal(); $("agId").focus(); };
+    row.append(t, a); checks.append(row);
+  }
+}
+function tourMsgSet(text) { const b = $("tourMsg"); b.textContent = text || ""; b.hidden = !text; }
+async function openTour(step = 0) { tourN = step; tourInfo = null; await tourLoad(false); await tourRender(); if (!$("tourDlg").open) $("tourDlg").showModal(); }
+$("helpBtn").onclick = () => openTour(0);
+$("tourBack").onclick = () => { if (tourN > 0) { tourN--; tourRender(); } };
+$("tourNext").onclick = () => { if (tourN < TOUR_STEPS.length - 1) { tourN++; tourRender(); } else $("tourDlg").close(); };
+$("tourSkip").onclick = () => $("tourDlg").close();
+// any way of closing counts as "seen": the tutorial only opens by itself on a first run
+$("tourDlg").addEventListener("close", () => { api("/api/tutorial", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ done: true }) }).catch(() => {}); });
+// after a dialog opened from the tutorial closes, refresh what the tutorial shows
+for (const id of ["addDlg", "tgDlg", "agentDlg"]) $(id).addEventListener("close", () => { if ($("tourDlg").open) tourLoad(true).then(tourRender); });
+async function maybeAutoTour(projectCount) {
+  if (tourAuto) return; tourAuto = true;
+  try { const t = await api("/api/tutorial"); if (!t.done && projectCount === 0) openTour(0); } catch { /* no tutorial this time */ }
+}
+
+$("langBtn").onclick = async () => { try { await api("/api/lang", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ lang: LANG === "he" ? "en" : "he" }) }); location.reload(); } catch (e) { alert(e.message); } };
+
+buildMentionBar(); renderAgents(); connect(); loadProducts(); loadTelegram();
+</script>
+
+</body>
+</html>

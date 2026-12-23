@@ -1,0 +1,16 @@
+{
+  "name": "agent-team",
+  "version": "0.1.0",
+  "description": "A local web app to chat with a team of Claude Code agents, project by project: task board, daily log, team room, unread badges, optional Telegram.",
+  "license": "Apache-2.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "start": "node app/server.mjs",
+    "setup": "node scripts/setup.mjs",
+    "new-project": "node scripts/new-project.mjs",
+    "telegram-setup": "node app/telegram-setup.mjs",
+    "test": "node --test \"app/*.test.mjs\" \"scripts/*.test.mjs\""
+  }
+}

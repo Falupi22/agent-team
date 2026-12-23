@@ -1,0 +1,14 @@
+node_modules/
+.data/
+*.db
+*.db-shm
+*.db-wal
+telegram.json
+token.txt
+state.json
+.env
+.env.*
+!.env.example
+*.log
+.claude/settings.local.json
+agent-team-workspace/
